@@ -75,8 +75,8 @@ export class Animator {
   /**
    * Given: whether Bit should be on screen.
    * Approach: animate `presence` between 0 and 1 over a second. Leaving: Bit
-   * waves bye, crouches and hops down out of view. Arriving: he peeks up from
-   * below, glances around, then hops into place and lands with a squash.
+   * waves bye, crouches and hops down out of view. Arriving: he rises up in
+   * one smooth motion, overshoots a touch and settles.
    */
   setPresence(visible) {
     this.presenceTarget = visible ? 1 : 0;
@@ -214,18 +214,11 @@ export class Animator {
         enter = Math.sin(Math.min(r / 0.3, 1) * Math.PI / 2) * 0.3 * (1 - r) - r * r * 3.4;
       }
     } else if (this.presenceTarget === 1 && this.presence < 1) {
-      const q = this.presence;
-      if (q < 0.35) {
-        enter = -2.2 + smooth(q / 0.35) * 1.4;
-      } else if (q < 0.55) {
-        enter = -0.8;
-        st.eyeX = Math.sin(((q - 0.35) / 0.2) * Math.PI * 2) * 0.8;
-      } else if (q < 0.88) {
-        const r = (q - 0.55) / 0.33;
-        enter = -0.8 * (1 - r) + Math.sin(r * Math.PI) * 0.45;
-      } else {
-        crouch = Math.sin(((q - 0.88) / 0.12) * Math.PI) * 0.12;
-      }
+      // One smooth rise that overshoots a touch and settles.
+      const q = Math.min(1, this.presence / 0.8);
+      const c = 1.3;
+      const rise = 1 + (c + 1) * (q - 1) ** 3 + c * (q - 1) ** 2;
+      enter = -1.9 * (1 - rise);
     }
     this.duckLevel = approach(this.duckLevel, st.peek && st.duck ? 1 : 0, 7, dt);
     const size = 1, sink = -enter + this.duckLevel * 1.1, duck = crouch;
