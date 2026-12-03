@@ -13,8 +13,6 @@ const { scene, camera } = parts;
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setClearColor(0x000000, 0);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 stage.prepend(renderer.domElement);
@@ -26,8 +24,8 @@ function resize() {
   if (!w || !h) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  camera.position.set(0, 1.9, 7.0);
-  camera.lookAt(0, 1.62, 0);
+  camera.position.set(0, 2.2, 8.2);
+  camera.lookAt(0, 2.02, 0);
   camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(stage);
@@ -67,6 +65,7 @@ function applyState(s) {
   $('sWater').checked = Boolean(s.settings.water);
   $('sStretch').checked = Boolean(s.settings.stretch);
   $('sHeadphones').checked = headphones;
+  $('sAutoHide').checked = Boolean(s.settings.autoHide);
 
   const focusing = s.focusUntil > Date.now();
   $('focusBtn').textContent = focusing ? 'Stop focus' : 'Start 25-min focus';
@@ -167,6 +166,7 @@ $('focusBtn').addEventListener('click', () => api.toggleFocus());
 $('sWater').addEventListener('change', (e) => api.setSetting('water', e.target.checked));
 $('sStretch').addEventListener('change', (e) => api.setSetting('stretch', e.target.checked));
 $('sHeadphones').addEventListener('change', (e) => api.setSetting('headphones', e.target.checked));
+$('sAutoHide').addEventListener('change', (e) => api.setSetting('autoHide', e.target.checked));
 
 $('bubbleDone').addEventListener('click', () => { api.done(); animator.cheer(); });
 $('bubbleSnooze').addEventListener('click', () => api.snooze());

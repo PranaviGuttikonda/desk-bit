@@ -42,6 +42,32 @@ function roundedRect(w, h, r, target = new THREE.Shape()) {
   return target;
 }
 
+/**
+ * Soft round shadow under Bit's feet.
+ *
+ * Given: nothing.
+ * Approach: a flat plane with a radial gradient texture instead of real
+ * shadow mapping, so the transparent window shows no hard shadow edges.
+ */
+function contactShadow() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(0,0,0,0.35)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const plane = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.7, 1.7),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }),
+  );
+  plane.rotation.x = -Math.PI / 2;
+  plane.scale.y = 0.6;
+  plane.position.y = 0.005;
+  return plane;
+}
+
 const matte = (hex, roughness = 0.62) => new THREE.MeshStandardMaterial({ color: hex, roughness, metalness: 0 });
 
 /**
@@ -62,19 +88,12 @@ export function createBit() {
   scene.add(new THREE.HemisphereLight(0xffffff, 0x7d8590, 2.8));
   const key = new THREE.DirectionalLight(0xffffff, 4.7);
   key.position.set(3, 6, 4);
-  key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
-  Object.assign(key.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 20 });
-  key.shadow.bias = -0.0005;
   scene.add(key);
   const fill = new THREE.DirectionalLight(0xdfe8ff, 1.4);
   fill.position.set(-4, 2, -1);
   scene.add(fill);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.2 }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  scene.add(ground);
+  scene.add(contactShadow());
 
   const mat = {
     body: matte('#5E656E'),
@@ -87,8 +106,6 @@ export function createBit() {
   const add = (parent, geo, m, x, y, z) => {
     const mesh = new THREE.Mesh(geo, m);
     mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
     parent.add(mesh);
     return mesh;
   };

@@ -98,36 +98,38 @@ li button { width: 26px; min-height: 26px; padding: 0; }
 li.empty { color: var(--muted); font-size: 13px; }
 
 /* Stage: Bit lives here, at the bottom of the window. */
-.stage { position: relative; flex: none; height: 400px; }
+.stage { position: relative; flex: none; align-self: flex-end; width: 200px; height: 250px; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 body.grab .stage canvas { cursor: grab; }
 
 .bubble {
   position: absolute;
-  top: 8px;
-  left: 12px;
-  right: 12px;
+  top: 4px;
+  left: 6px;
+  right: 6px;
   display: none;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 6px;
+  padding: 8px 10px;
   background: var(--card);
-  border-radius: 16px;
+  border-radius: 14px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
 }
 .bubble.on { display: flex; }
 .bubble small { font-size: 11px; font-weight: 700; color: var(--muted); }
-.bubble b { font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+.bubble b { font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+.bubble button { min-height: 26px; padding: 0 9px; font-size: 12px; }
 
 .fab {
   position: absolute;
-  right: 18px;
-  bottom: 22px;
-  width: 36px;
-  height: 36px;
+  right: 8px;
+  bottom: 12px;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
   padding: 0;
-  border-radius: 18px;
-  font-size: 18px;
+  border-radius: 14px;
+  font-size: 16px;
   line-height: 1;
   opacity: 0;
   transition: opacity 0.2s;

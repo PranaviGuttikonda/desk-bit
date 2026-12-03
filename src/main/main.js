@@ -3,8 +3,8 @@ const path = require('path');
 const { Store } = require('./store');
 const { Scheduler } = require('./scheduler');
 
-const PET = { width: 320, height: 400 };
-const PANEL_HEIGHT = 760;
+const PET = { width: 200, height: 250 };
+const PANEL = { width: 320, height: 640 };
 const ASSETS = path.join(__dirname, '../../assets');
 
 let win = null;
@@ -12,30 +12,34 @@ let tray = null;
 let store = null;
 let scheduler = null;
 let dragTimer = null;
+let panelOpen = false;
+let hideTimer = null;
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
 /**
- * Given: the saved bottom-left corner of the pet window, if any.
+ * Given: the saved bottom-right corner of the window, if any.
  * Approach: start in the bottom-right corner of the main screen the first time,
- * then remember where the person dragged Bit to.
+ * then remember where the person dragged Bit to. Anchoring on the bottom-right
+ * corner keeps Bit in place when the panel makes the window bigger.
  */
 function startBounds() {
   const { workArea } = screen.getPrimaryDisplay();
-  const saved = store.get('anchor');
-  const x = saved ? saved.x : workArea.x + workArea.width - PET.width - 24;
+  const saved = store.get('corner');
+  const right = saved ? saved.right : workArea.x + workArea.width - 16;
   const bottom = saved ? saved.bottom : workArea.y + workArea.height - 8;
-  return { x, y: bottom - PET.height, ...PET };
+  return { x: right - PET.width, y: bottom - PET.height, ...PET };
 }
 
 function saveAnchor() {
   const b = win.getBounds();
-  store.set('anchor', { x: b.x, bottom: b.y + b.height });
+  store.set('corner', { right: b.x + b.width, bottom: b.y + b.height });
 }
 
 function createWindow() {
   win = new BrowserWindow({
     ...startBounds(),
+    show: false,
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -52,11 +56,13 @@ function createWindow() {
     },
   });
   win.setAlwaysOnTop(true, 'floating');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  // Stay out of full-screen apps such as videos and presentations.
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
   // Clicks pass through the empty parts of the window; the renderer turns
   // this off while the pointer is over Bit or one of its controls.
   win.setIgnoreMouseEvents(true, { forward: true });
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
+  win.once('ready-to-show', () => { if (!autoHide()) win.showInactive(); });
   win.on('closed', () => { win = null; });
 }
 
@@ -74,15 +80,38 @@ function trackCursor() {
     if (!win || dragTimer) return;
     const c = screen.getCursorScreenPoint();
     const b = win.getBounds();
-    send('cursor', { dx: c.x - (b.x + b.width / 2), dy: c.y - (b.y + b.height - 200) });
+    send('cursor', { dx: c.x - (b.x + b.width - PET.width / 2), dy: c.y - (b.y + b.height - 130) });
   }, 50);
 }
 
+const autoHide = () => Boolean(store.get('settings').autoHide);
+
+/**
+ * Given: the auto-hide setting and what Bit is doing.
+ * Approach: with auto-hide on, Bit stays hidden until something is due. It
+ * pops up (without taking focus) for an alert, then slips away a few seconds
+ * after the alert is handled and the panel is closed.
+ */
+function syncVisibility() {
+  clearTimeout(hideTimer);
+  if (!win || !autoHide()) return;
+  if (scheduler.pending) {
+    if (!win.isVisible()) win.showInactive();
+    return;
+  }
+  if (panelOpen || dragTimer) return;
+  hideTimer = setTimeout(() => {
+    if (autoHide() && !scheduler.pending && !panelOpen && win.isVisible()) { win.hide(); updateTray(); }
+  }, 3000);
+}
+
 function setPanel(open) {
+  panelOpen = open;
   const b = win.getBounds();
-  const height = open ? PANEL_HEIGHT : PET.height;
-  win.setBounds({ x: b.x, y: b.y + b.height - height, width: PET.width, height });
+  const size = open ? PANEL : PET;
+  win.setBounds({ x: b.x + b.width - size.width, y: b.y + b.height - size.height, ...size });
   if (open) win.focus();
+  else syncVisibility();
 }
 
 function notify(text) {
@@ -116,6 +145,7 @@ function updateTray() {
     { label: focusing ? 'Stop focus' : 'Start 25-min focus', click: () => scheduler.toggleFocus() },
     { type: 'separator' },
     { label: visible ? 'Hide Bit' : 'Show Bit', click: () => { if (win.isVisible()) win.hide(); else win.show(); updateTray(); } },
+    { label: 'Hide until something is due', type: 'checkbox', checked: autoHide(), click: (item) => scheduler.setSetting('autoHide', item.checked) },
     { label: 'Open at login', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }) },
     { type: 'separator' },
     { label: 'Quit Bit', click: () => app.quit() },
@@ -135,7 +165,7 @@ function registerIpc() {
   ipcMain.on('alert:snooze', () => scheduler.snooze());
   ipcMain.on('focus:toggle', () => scheduler.toggleFocus());
   ipcMain.on('settings:set', (_e, { key, value }) => {
-    if (['water', 'stretch', 'headphones'].includes(key)) scheduler.setSetting(key, Boolean(value));
+    if (['water', 'stretch', 'headphones', 'autoHide'].includes(key)) scheduler.setSetting(key, Boolean(value));
   });
   ipcMain.on('panel', (_e, open) => setPanel(Boolean(open)));
   ipcMain.on('mouse:ignore', (_e, ignore) => win?.setIgnoreMouseEvents(Boolean(ignore), { forward: true }));
@@ -162,12 +192,12 @@ app.whenReady().then(() => {
   if (process.platform === 'darwin') app.dock.hide();
   store = new Store(path.join(app.getPath('userData'), 'bit.json'), {
     reminders: [],
-    settings: { water: false, stretch: false, headphones: true },
+    settings: { water: false, stretch: false, headphones: true, autoHide: false },
   });
   scheduler = new Scheduler(store);
   scheduler.on('alert', ({ text }) => notify(text));
   scheduler.on('alert', (alert) => send('alert', alert));
-  scheduler.on('change', () => { send('state', scheduler.snapshot()); updateTray(); });
+  scheduler.on('change', () => { send('state', scheduler.snapshot()); updateTray(); syncVisibility(); });
 
   registerIpc();
   createWindow();
@@ -178,6 +208,6 @@ app.whenReady().then(() => {
   scheduler.start();
 });
 
-app.on('second-instance', () => win?.show());
+app.on('second-instance', () => { win?.show(); syncVisibility(); });
 app.on('before-quit', () => { scheduler?.stop(); store?.flush(); });
 app.on('window-all-closed', () => app.quit());
