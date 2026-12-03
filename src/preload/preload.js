@@ -18,5 +18,6 @@ contextBridge.exposeInMainWorld('bit', {
   onCursor: (fn) => ipcRenderer.on('cursor', (_e, c) => fn(c)),
   onOpenPanel: (fn) => ipcRenderer.on('open-panel', () => fn()),
   onPanelSide: (fn) => ipcRenderer.on('panel-side', (_e, side) => fn(side)),
+  onMode: (fn) => ipcRenderer.on('mode', (_e, mode) => fn(mode)),
   onPresence: (fn) => ipcRenderer.on('presence', (_e, p) => fn(p)),
 });

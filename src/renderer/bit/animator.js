@@ -3,7 +3,6 @@ import { drawFace } from './face.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const approach = (from, to, rate, dt) => from + (to - from) * Math.min(1, dt * rate);
-const easeOutBack = (x) => 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2;
 const CONFETTI_COLORS = ['#7CE0A3', '#8DB8F0', '#FFB547', '#F3F5F8'];
 
 /**
@@ -22,6 +21,7 @@ export class Animator {
     this.reduce = reduceMotion;
     this.presence = 1;
     this.presenceTarget = 1;
+    this.fade = 1;
     this.st = {
       mood: 'idle', baseMood: 'idle', happyUntil: 0,
       notice: null, noticeStart: 0, noticeUntil: 0, confetti: [],
@@ -73,12 +73,18 @@ export class Animator {
 
   /**
    * Given: whether Bit should be on screen.
-   * Approach: animate `presence` between 0 and 1. Arriving pops up out of
-   * the ground with a small overshoot; leaving ducks, then sinks and shrinks.
+   * Approach: animate `presence` between 0 and 1 over a second. Leaving: Bit
+   * waves bye, crouches and hops down out of view. Arriving: he peeks up from
+   * below, glances around, then hops into place and lands with a squash.
    */
   setPresence(visible) {
     this.presenceTarget = visible ? 1 : 0;
     if (visible && this.presence > 0.99) this.presence = 0;
+  }
+
+  /** Upside down while hanging from the top of the screen: the face is drawn flipped back. */
+  setFlipped(flipped) {
+    this.st.flip = flipped;
   }
 
   notify(kind) {
@@ -179,22 +185,45 @@ export class Animator {
       else hopSquash = Math.sin(((g - 0.85) / 0.15) * Math.PI) * 0.08;
     }
 
-    // Arriving and leaving
-    const step = dt / (this.presenceTarget ? 0.55 : 0.45);
-    this.presence = this.presenceTarget ? Math.min(1, this.presence + step) : Math.max(0, this.presence - step);
-    const x = this.presence;
-    let size, sink = 0, duck = 0;
+    // Arriving and leaving (see setPresence)
+    this.presence = this.presenceTarget ? Math.min(1, this.presence + dt) : Math.max(0, this.presence - dt);
+    let enter = 0, crouch = 0;
+    this.fade = 1;
     if (reduce) {
-      size = 1;
-    } else if (this.presenceTarget) {
-      size = Math.max(0.001, easeOutBack(x));
-      sink = (1 - Math.min(1, x * 1.6)) * 0.4;
-    } else {
-      duck = Math.sin(Math.min(1, (1 - x) / 0.35) * Math.PI) * 0.12;
-      const fall = smooth(Math.max(0, (0.75 - x) / 0.75));
-      size = Math.max(0.001, 1 - fall);
-      sink = fall * 0.4;
+      this.fade = this.presence;
+    } else if (this.presenceTarget === 0 && this.presence < 1) {
+      const q = 1 - this.presence;
+      if (q < 0.45) {
+        // Wave bye with the arm nearest to you.
+        const up = smooth(q / 0.12);
+        // Out to the side and a little forward, below the big head, so you can see it.
+        p.shoulderL.rotation.x = -0.55 * up;
+        p.shoulderL.rotation.z = -0.28 - up * (1.3 + Math.sin(q * 42) * 0.4);
+        st.face = 'happy';
+      } else if (q < 0.6) {
+        crouch = Math.sin(((q - 0.45) / 0.15) * Math.PI) * 0.14;
+      } else {
+        const r = (q - 0.6) / 0.4;
+        enter = Math.sin(Math.min(r / 0.3, 1) * Math.PI / 2) * 0.3 * (1 - r) - r * r * 3.4;
+      }
+    } else if (this.presenceTarget === 1 && this.presence < 1) {
+      const q = this.presence;
+      if (q < 0.35) {
+        enter = -2.2 + smooth(q / 0.35) * 1.4;
+      } else if (q < 0.55) {
+        enter = -0.8;
+        st.eyeX = Math.sin(((q - 0.35) / 0.2) * Math.PI * 2) * 0.8;
+      } else if (q < 0.88) {
+        const r = (q - 0.55) / 0.33;
+        enter = -0.8 * (1 - r) + Math.sin(r * Math.PI) * 0.45;
+      } else {
+        crouch = Math.sin(((q - 0.88) / 0.12) * Math.PI) * 0.12;
+      }
     }
+    const size = 1, sink = -enter, duck = crouch;
+    // The shadow belongs to a Bit standing on the ground: it fades while he is below it.
+    p.shadow.material.opacity = clamp(1 + enter / 0.6, 0, 1) * (1 - Math.max(0, hop) * 1.2);
+    p.shadow.visible = !st.flip;
     p.bot.scale.setScalar(size);
     p.lift.position.y = hop - sink;
     const sq = duck + hopSquash;

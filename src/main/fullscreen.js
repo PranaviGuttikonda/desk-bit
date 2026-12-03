@@ -1,22 +1,31 @@
 const { execFile } = require('child_process');
 const { EventEmitter } = require('events');
 
-// Asks System Events whether any window of the front-most app is in full
-// screen (the AXFullScreen accessibility attribute). Needs Accessibility
-// permission for the app that runs Bit.
+// Asks System Events about the front-most app: whether any of its windows is
+// in full screen (the AXFullScreen accessibility attribute) and where its
+// front window is. Needs Accessibility permission for the app that runs Bit.
 const SCRIPT = `
 function run() {
   const se = Application('System Events');
   const front = se.applicationProcesses.whose({ frontmost: true });
-  if (!front.length) return JSON.stringify({ full: false, app: 'none' });
+  if (!front.length) return JSON.stringify({ full: false, app: 'none', bounds: null });
   const app = front[0];
+  const windows = app.windows();
   let full = false;
-  for (const w of app.windows()) {
+  for (const w of windows) {
     try {
       if (w.attributes.byName('AXFullScreen').value()) { full = true; break; }
     } catch (e) {}
   }
-  return JSON.stringify({ full, app: app.name() });
+  let bounds = null;
+  if (windows.length) {
+    try {
+      const p = windows[0].position();
+      const s = windows[0].size();
+      bounds = { x: p[0], y: p[1], w: s[0], h: s[1] };
+    } catch (e) {}
+  }
+  return JSON.stringify({ full, app: app.name(), bounds });
 }`;
 
 const SETTINGS_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility';
@@ -32,8 +41,9 @@ const WORK_APPS = ['Code', 'Cursor', 'Terminal', 'iTerm2', 'IntelliJ IDEA', 'PyC
  * front-most app has a window in full screen. Window sizes are not enough:
  * on Macs with a notch a full-screen window is the same size as a maximized
  * one. Coding apps in WORK_APPS never count. Emits 'change' with true or
- * false, and 'blocked' once if macOS refuses because Accessibility permission
- * has not been given yet. A failed check keeps the last answer, because
+ * false, 'window' with { app, bounds } after every good check (so Bit can sit
+ * on the front window), and 'blocked' once if macOS refuses because
+ * Accessibility permission has not been given yet. A failed check keeps the last answer, because
  * switching apps can make a single check fail.
  */
 class FullscreenWatcher extends EventEmitter {
@@ -47,7 +57,7 @@ class FullscreenWatcher extends EventEmitter {
 
   start() {
     if (process.platform !== 'darwin') return;
-    this.timer = setInterval(() => this.check(), 1500);
+    this.timer = setInterval(() => this.check(), 700);
     this.check();
   }
 
@@ -87,6 +97,7 @@ class FullscreenWatcher extends EventEmitter {
           const work = WORK_APPS.includes(result.app);
           full = Boolean(result.full) && !work;
           line = `front app: ${result.app} -> ${result.full ? (work ? 'full screen (work app, Bit stays)' : 'full screen') : 'normal'}`;
+          this.emit('window', { app: result.app, bounds: result.bounds, full });
         } catch {
           line = `unexpected output: ${stdout.trim()}`;
         }

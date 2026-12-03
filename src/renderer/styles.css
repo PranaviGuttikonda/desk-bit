@@ -196,7 +196,11 @@ li.empty { justify-content: center; padding: 14px; color: var(--muted); backgrou
 /* The top of the stage is empty air kept for the speech bubble: let the panel sit in it. */
 body.open .stage { margin-top: -96px; }
 body.side-left .stage { align-self: flex-start; }
-.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: min(1, calc(var(--presence, 1) * 2)); }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: var(--fade, 1); }
+/* Peeking: the window hangs from the top of the screen and Bit is upside down. */
+body.peek .stage { height: 160px; }
+body.peek .stage canvas { transform: rotate(180deg); }
+body.peek .bubble, body.peek .fab { display: none; }
 body.grab .stage canvas { cursor: grab; }
 body.open .bubble { display: none; }
 

@@ -140,6 +140,11 @@ export function drawFace(face, st, now, n) {
   bg.addColorStop(1, '#0C0D10');
   cx.fillStyle = bg;
   cx.fillRect(0, 0, W, H);
+  cx.save();
+  if (st.flip) {
+    cx.translate(W, H);
+    cx.rotate(Math.PI);
+  }
 
   const mx = W / 2 + st.eyeX * 34;
   const my = H / 2 + st.eyeY * 20;
@@ -196,5 +201,6 @@ export function drawFace(face, st, now, n) {
       cx.globalAlpha = 1;
     }
   }
+  cx.restore();
   texture.needsUpdate = true;
 }

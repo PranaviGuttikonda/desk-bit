@@ -93,7 +93,8 @@ export function createBit() {
   fill.position.set(-4, 2, -1);
   scene.add(fill);
 
-  scene.add(contactShadow());
+  const shadow = contactShadow();
+  scene.add(shadow);
 
   const mat = {
     body: matte('#5E656E'),
@@ -192,6 +193,6 @@ export function createBit() {
   return {
     scene, camera, bot, squash, lift, torso, neck, head,
     shoulderL, shoulderR, earL, earR, headphones, cups,
-    face: { canvas, texture },
+    face: { canvas, texture }, shadow,
   };
 }

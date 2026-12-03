@@ -21,14 +21,35 @@ stage.prepend(renderer.domElement);
 const animator = new Animator(parts, { reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
 const behavior = new Behavior(animator);
 
+let mode = 'home';
+
+/**
+ * Given: the stage size and Bit's spot.
+ * Approach: the usual framing leaves air above Bit for the speech bubble.
+ * Peeking frames just his head and shoulders; the canvas is then turned
+ * upside down in CSS so he hangs from the top of the screen.
+ */
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
   if (!w || !h) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  camera.position.set(0, 2.2, 8.2);
-  camera.lookAt(0, 2.02, 0);
+  if (mode === 'peek') {
+    camera.position.set(0, 1.5, 5.6);
+    camera.lookAt(0, 1.3, 0);
+  } else {
+    camera.position.set(0, 2.2, 8.2);
+    camera.lookAt(0, 2.02, 0);
+  }
   camera.updateProjectionMatrix();
+}
+
+function setMode(next) {
+  mode = next;
+  document.body.classList.toggle('peek', mode === 'peek');
+  animator.setFlipped(mode === 'peek');
+  if (mode === 'peek' && panelOpen) setPanel(false);
+  resize();
 }
 new ResizeObserver(resize).observe(stage);
 resize();
@@ -39,6 +60,7 @@ function frame(now) {
   last = now;
   animator.update(now, dt);
   document.documentElement.style.setProperty('--presence', animator.presence.toFixed(3));
+  document.documentElement.style.setProperty('--fade', animator.fade.toFixed(3));
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
@@ -70,6 +92,8 @@ function applyState(s) {
   $('sStretch').checked = Boolean(s.settings.stretch);
   $('sHeadphones').checked = headphones;
   $('sAutoHide').checked = Boolean(s.settings.autoHide);
+  $('sPerch').checked = s.settings.perch !== false;
+  $('sPeek').checked = s.settings.peek !== false;
 
   const focusing = s.focusUntil > Date.now();
   $('focusBtn').textContent = focusing ? 'Stop focus' : 'Start focus';
@@ -128,13 +152,16 @@ function renderList() {
 api.onState(applyState);
 api.onAlert((alert) => animator.notify(alert.kind));
 api.onCursor(({ dx, dy }) => {
-  animator.look(dx / 500, dy / 350);
+  // Upside down, left and right and up and down swap.
+  const s = mode === 'peek' ? -1 : 1;
+  animator.look((s * dx) / 500, (s * dy) / 350);
   behavior.onCursor(dx, dy);
 });
+api.onMode(setMode);
 api.onOpenPanel(() => setPanel(true));
 api.onPanelSide((side) => document.body.classList.toggle('side-left', side === 'left'));
 api.onPresence(({ visible }) => animator.setPresence(visible));
-api.getState().then(applyState);
+api.getState().then((s) => { applyState(s); if (s.mode) setMode(s.mode); });
 setInterval(() => behavior.tick(moodFor(state)), 250);
 
 /* ---------- panel ---------- */
@@ -240,6 +267,8 @@ $('sWater').addEventListener('change', (e) => api.setSetting('water', e.target.c
 $('sStretch').addEventListener('change', (e) => api.setSetting('stretch', e.target.checked));
 $('sHeadphones').addEventListener('change', (e) => api.setSetting('headphones', e.target.checked));
 $('sAutoHide').addEventListener('change', (e) => api.setSetting('autoHide', e.target.checked));
+$('sPerch').addEventListener('change', (e) => api.setSetting('perch', e.target.checked));
+$('sPeek').addEventListener('change', (e) => api.setSetting('peek', e.target.checked));
 
 $('bubbleDone').addEventListener('click', () => { api.done(); animator.cheer(); });
 $('bubbleSnooze').addEventListener('click', () => api.snooze());
@@ -286,6 +315,9 @@ window.addEventListener('mousedown', (e) => {
 window.addEventListener('mouseup', () => {
   if (!press) return;
   api.dragEnd();
-  if (!press.moved) setPanel(!panelOpen);
+  if (!press.moved) {
+    if (mode === 'peek') animator.express('happy', 1200);
+    else setPanel(!panelOpen);
+  }
   press = null;
 });

@@ -5,7 +5,11 @@ const { Scheduler } = require('./scheduler');
 const { FullscreenWatcher, SETTINGS_URL } = require('./fullscreen');
 
 const PET = { width: 200, height: 250 };
+const PEEK = { width: 200, height: 160 };
 const PANEL = { width: 300, height: 610 };
+// Bit's feet are this far above the bottom of his window.
+const FEET = 14;
+const SELF = ['Electron', 'Bit'];
 const ASSETS = path.join(__dirname, '../../assets');
 
 let win = null;
@@ -19,7 +23,14 @@ let fullscreen = null;
 let hiddenByUser = false;
 let leaving = false;
 let leaveTimer = null;
-const LEAVE_MS = 520;
+const LEAVE_MS = 1000;
+// Where Bit is: 'home' (his corner), 'perch' (on the front window) or 'peek'
+// (hanging from the top of a full-screen app).
+let mode = 'home';
+let moving = false;
+let tween = null;
+let perchPausedUntil = 0;
+let lastWindow = null;
 
 /**
  * Given: a request to show or hide Bit.
@@ -89,8 +100,8 @@ function createWindow() {
     },
   });
   win.setAlwaysOnTop(true, 'floating');
-  // Stay out of full-screen apps such as videos and presentations.
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
+  // Follow you to every Space, full-screen ones too (Bit peeks there).
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   // Clicks pass through the empty parts of the window; the renderer turns
   // this off while the pointer is over Bit or one of its controls.
   win.setIgnoreMouseEvents(true, { forward: true });
@@ -115,11 +126,94 @@ function trackCursor() {
     const b = win.getBounds();
     const left = panelOpen && store.get('panelSide') === 'left';
     const centerX = left ? b.x + PET.width / 2 : b.x + b.width - PET.width / 2;
-    send('cursor', { dx: c.x - centerX, dy: c.y - (b.y + b.height - 130) });
+    const headY = mode === 'peek' ? b.y + 95 : b.y + b.height - 130;
+    send('cursor', { dx: c.x - centerX, dy: c.y - headY });
   }, 50);
 }
 
 const autoHide = () => Boolean(store.get('settings').autoHide);
+const setting = (key, fallback) => (store.get('settings')[key] ?? fallback);
+
+/**
+ * Given: what the front window is doing.
+ * Approach: pick Bit's spot. A full-screen app gets the peek spot at the top
+ * of its screen (or nothing, if peeking is off). Otherwise, with perching on,
+ * Bit sits on the front window's top edge near its right corner, as long as
+ * the window is big enough and there is room above it. Anything else is home.
+ * Returns null when the front app is Bit itself, which changes nothing.
+ */
+function spotFor(info) {
+  if (info && SELF.includes(info.app)) return null;
+  const home = { mode: 'home', bounds: startBounds() };
+  if (fullscreen?.active) {
+    if (!setting('peek', true)) return home;
+    const wb = info?.bounds;
+    const display = wb ? screen.getDisplayMatching({ x: wb.x, y: wb.y, width: wb.w, height: wb.h }) : screen.getPrimaryDisplay();
+    const { x, y, width } = display.bounds;
+    return { mode: 'peek', bounds: { x: x + width - PEEK.width - 60, y, ...PEEK } };
+  }
+  const wb = info?.bounds;
+  if (!setting('perch', true) || !wb || Date.now() < perchPausedUntil || wb.w < 320 || wb.h < 200) return home;
+  const { workArea } = screen.getDisplayMatching({ x: wb.x, y: wb.y, width: wb.w, height: wb.h });
+  const y = wb.y - PET.height + FEET;
+  if (y < workArea.y) return home;
+  const x = Math.min(Math.max(wb.x + wb.w - PET.width - 40, workArea.x), workArea.x + workArea.width - PET.width);
+  return { mode: 'perch', bounds: { x, y, ...PET } };
+}
+
+function setMode(next) {
+  if (next === mode) return;
+  mode = next;
+  send('mode', mode);
+}
+
+/**
+ * Given: Bit's next spot.
+ * Approach: small moves on the same kind of spot (a window being dragged)
+ * glide there. Anything bigger, or a change of spot, is a hop: Bit waves and
+ * hops out of view, the window jumps, and he peeks back up and hops in.
+ */
+function moveTo(spot) {
+  if (!spot || !win || panelOpen || dragTimer || moving) return;
+  const b = win.getBounds();
+  const t = spot.bounds;
+  const far = Math.hypot(t.x - b.x, t.y - b.y);
+  if (spot.mode === mode && far < 3 && t.height === b.height) return;
+  if (!win.isVisible() || leaving) {
+    win.setBounds(t);
+    setMode(spot.mode);
+    return;
+  }
+  if (spot.mode === mode && far < 500) {
+    glide(t);
+    return;
+  }
+  moving = true;
+  send('presence', { visible: false });
+  setTimeout(() => {
+    moving = false;
+    if (!win) return;
+    win.setBounds(t);
+    setMode(spot.mode);
+    send('presence', { visible: true });
+  }, LEAVE_MS);
+}
+
+function glide(target) {
+  clearInterval(tween);
+  const from = win.getBounds();
+  const start = Date.now();
+  tween = setInterval(() => {
+    const k = Math.min(1, (Date.now() - start) / 220);
+    const e = 1 - (1 - k) ** 3;
+    win.setBounds({ x: Math.round(from.x + (target.x - from.x) * e), y: Math.round(from.y + (target.y - from.y) * e), width: target.width, height: target.height });
+    if (k === 1) clearInterval(tween);
+  }, 16);
+}
+
+function relocate() {
+  moveTo(spotFor(lastWindow));
+}
 
 /**
  * Given: the auto-hide setting and what Bit is doing.
@@ -130,9 +224,9 @@ const autoHide = () => Boolean(store.get('settings').autoHide);
 function syncVisibility() {
   clearTimeout(hideTimer);
   if (!win) return;
-  // A full-screen app (video, slides, game) always wins: Bit waits it out
-  // and the Mac notification still goes through.
-  if (fullscreen?.active) {
+  // A full-screen app (video, slides, game): Bit peeks from the top, or with
+  // peeking off waits it out; the Mac notification still goes through.
+  if (fullscreen?.active && !setting('peek', true)) {
     vanish();
     return;
   }
@@ -215,7 +309,7 @@ function updateTray() {
 }
 
 function registerIpc() {
-  ipcMain.handle('state:get', () => scheduler.snapshot());
+  ipcMain.handle('state:get', () => ({ ...scheduler.snapshot(), mode }));
   ipcMain.on('reminder:add', (_e, reminder) => {
     const text = String(reminder?.text || '').trim().slice(0, 120);
     const at = Number(reminder?.at);
@@ -227,9 +321,12 @@ function registerIpc() {
   ipcMain.on('alert:snooze', () => scheduler.snooze());
   ipcMain.on('focus:toggle', (_e, minutes) => scheduler.toggleFocus(Number(minutes) || 25));
   ipcMain.on('settings:set', (_e, { key, value }) => {
-    if (['water', 'stretch', 'headphones', 'autoHide'].includes(key)) scheduler.setSetting(key, Boolean(value));
+    if (['water', 'stretch', 'headphones', 'autoHide', 'perch', 'peek'].includes(key)) {
+      scheduler.setSetting(key, Boolean(value));
+      if (key === 'perch' || key === 'peek') { syncVisibility(); relocate(); }
+    }
   });
-  ipcMain.on('panel', (_e, open) => setPanel(Boolean(open)));
+  ipcMain.on('panel', (_e, open) => { if (mode !== 'peek') setPanel(Boolean(open)); });
   ipcMain.on('mouse:ignore', (_e, ignore) => win?.setIgnoreMouseEvents(Boolean(ignore), { forward: true }));
 
   // Dragging Bit moves the whole window: follow the cursor until the mouse is released.
@@ -246,7 +343,13 @@ function registerIpc() {
   ipcMain.on('drag:end', () => {
     clearInterval(dragTimer);
     dragTimer = null;
-    saveAnchor();
+    // Where you drop Bit becomes his corner; he stays there for a minute
+    // before going back to sitting on windows.
+    if (mode !== 'peek') {
+      saveAnchor();
+      setMode('home');
+      perchPausedUntil = Date.now() + 60 * 1000;
+    }
   });
 }
 
@@ -254,7 +357,7 @@ app.whenReady().then(() => {
   if (process.platform === 'darwin') app.dock.hide();
   store = new Store(path.join(app.getPath('userData'), 'bit.json'), {
     reminders: [],
-    settings: { water: false, stretch: false, headphones: true, autoHide: false },
+    settings: { water: false, stretch: false, headphones: true, autoHide: false, perch: true, peek: true },
   });
   scheduler = new Scheduler(store);
   scheduler.on('alert', ({ text }) => notify(text));
@@ -269,7 +372,8 @@ app.whenReady().then(() => {
   trackCursor();
   scheduler.start();
   fullscreen = new FullscreenWatcher();
-  fullscreen.on('change', () => { syncVisibility(); updateTray(); });
+  fullscreen.on('change', () => { syncVisibility(); relocate(); updateTray(); });
+  fullscreen.on('window', (info) => { lastWindow = info; relocate(); });
   fullscreen.on('blocked', () => {
     updateTray();
     notify('To hide during full-screen videos, give Accessibility access in System Settings. The menu bar icon has a shortcut.');
