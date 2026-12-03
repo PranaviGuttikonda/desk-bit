@@ -21,6 +21,9 @@ function run() {
 
 const SETTINGS_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility';
 
+// Bit keeps you company over these even in full screen: they are where you work.
+const WORK_APPS = ['Code', 'Cursor', 'Terminal', 'iTerm2', 'IntelliJ IDEA', 'PyCharm', 'CLion', 'Xcode'];
+
 /**
  * Watches for full-screen apps on macOS.
  *
@@ -28,9 +31,10 @@ const SETTINGS_URL = 'x-apple.systempreferences:com.apple.preference.security?Pr
  * Approach: every 1.5 seconds ask macOS, through System Events, whether the
  * front-most app has a window in full screen. Window sizes are not enough:
  * on Macs with a notch a full-screen window is the same size as a maximized
- * one. Emits 'change' with true or false, and 'blocked' once if macOS refuses
- * because Accessibility permission has not been given yet. Any error counts
- * as "not full screen" so Bit never disappears by mistake.
+ * one. Coding apps in WORK_APPS never count. Emits 'change' with true or
+ * false, and 'blocked' once if macOS refuses because Accessibility permission
+ * has not been given yet. A failed check keeps the last answer, because
+ * switching apps can make a single check fail.
  */
 class FullscreenWatcher extends EventEmitter {
   constructor() {
@@ -55,35 +59,41 @@ class FullscreenWatcher extends EventEmitter {
     this.busy = true;
     execFile('osascript', ['-l', 'JavaScript', '-e', SCRIPT], { timeout: 4000 }, (err, stdout, stderr) => {
       this.busy = false;
-      let result = { full: false };
-      let line;
+      let full = this.active;
+      let line = null;
       if (err) {
+        // -1719 also means "that window just went away", so only the words
+        // macOS uses for a refusal count as missing permission.
         const message = (stderr || err.message).trim();
-        const denied = /not allowed|assistive|-1719|-1743|-25211/i.test(message);
-        line = denied ? 'needs Accessibility permission to spot full-screen apps' : `check failed: ${message}`;
-        if (denied && !this.blocked) {
-          this.blocked = true;
-          this.emit('blocked');
+        if (/not allowed|assistive access|-1743|-25211/i.test(message)) {
+          line = 'needs Accessibility permission to spot full-screen apps';
+          full = false;
+          if (!this.blocked) {
+            this.blocked = true;
+            this.emit('blocked');
+          }
         }
       } else {
         try {
-          result = JSON.parse(stdout);
+          const result = JSON.parse(stdout);
           this.blocked = false;
-          line = `front app: ${result.app} -> ${result.full ? 'full screen' : 'normal'}`;
+          const work = WORK_APPS.includes(result.app);
+          full = Boolean(result.full) && !work;
+          line = `front app: ${result.app} -> ${result.full ? (work ? 'full screen (work app, Bit stays)' : 'full screen') : 'normal'}`;
         } catch {
           line = `unexpected output: ${stdout.trim()}`;
         }
       }
-      if (line !== this.lastLine) {
+      if (line && line !== this.lastLine) {
         this.lastLine = line;
         console.log(`[bit] ${line}`);
       }
-      if (Boolean(result.full) !== this.active) {
-        this.active = Boolean(result.full);
-        this.emit('change', this.active);
+      if (full !== this.active) {
+        this.active = full;
+        this.emit('change', full);
       }
     });
   }
 }
 
-module.exports = { FullscreenWatcher, SETTINGS_URL };
+module.exports = { FullscreenWatcher, SETTINGS_URL, WORK_APPS };
