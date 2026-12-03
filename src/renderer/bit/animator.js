@@ -3,6 +3,7 @@ import { drawFace } from './face.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const approach = (from, to, rate, dt) => from + (to - from) * Math.min(1, dt * rate);
+const easeOutBack = (x) => 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2;
 const CONFETTI_COLORS = ['#7CE0A3', '#8DB8F0', '#FFB547', '#F3F5F8'];
 
 /**
@@ -19,6 +20,8 @@ export class Animator {
   constructor(parts, { reduceMotion = false } = {}) {
     this.p = parts;
     this.reduce = reduceMotion;
+    this.presence = 1;
+    this.presenceTarget = 1;
     this.st = {
       mood: 'idle', baseMood: 'idle', happyUntil: 0,
       notice: null, noticeStart: 0, noticeUntil: 0, confetti: [],
@@ -43,6 +46,16 @@ export class Animator {
 
   cheer(ms = 1800) {
     this.st.happyUntil = performance.now() + ms;
+  }
+
+  /**
+   * Given: whether Bit should be on screen.
+   * Approach: animate `presence` between 0 and 1. Arriving pops up out of
+   * the ground with a small overshoot; leaving ducks, then sinks and shrinks.
+   */
+  setPresence(visible) {
+    this.presenceTarget = visible ? 1 : 0;
+    if (visible && this.presence > 0.99) this.presence = 0;
   }
 
   notify(kind) {
@@ -117,7 +130,26 @@ export class Animator {
     p.squash.rotation.z = shimmy * 0.05;
     p.squash.position.x = shimmy * 0.05;
     const reach = kind === 'stretch' ? 0.06 * act : 0;
-    p.squash.scale.set(1 - reach * 0.4, 1 + reach, 1 - reach * 0.4);
+
+    // Arriving and leaving
+    const step = dt / (this.presenceTarget ? 0.55 : 0.45);
+    this.presence = this.presenceTarget ? Math.min(1, this.presence + step) : Math.max(0, this.presence - step);
+    const x = this.presence;
+    let size, sink = 0, duck = 0;
+    if (reduce) {
+      size = 1;
+    } else if (this.presenceTarget) {
+      size = Math.max(0.001, easeOutBack(x));
+      sink = (1 - Math.min(1, x * 1.6)) * 0.4;
+    } else {
+      duck = Math.sin(Math.min(1, (1 - x) / 0.35) * Math.PI) * 0.12;
+      const fall = smooth(Math.max(0, (0.75 - x) / 0.75));
+      size = Math.max(0.001, 1 - fall);
+      sink = fall * 0.4;
+    }
+    p.bot.scale.setScalar(size);
+    p.lift.position.y = -sink;
+    p.squash.scale.set((1 - reach * 0.4) * (1 + duck * 0.6), (1 + reach) * (1 - duck), (1 - reach * 0.4) * (1 + duck * 0.6));
 
     // Random blinks
     if (now > st.nextBlink) { st.blinkStart = now; st.nextBlink = now + 1800 + Math.random() * 3600; }

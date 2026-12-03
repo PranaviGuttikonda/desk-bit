@@ -36,6 +36,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   animator.update(now, dt);
+  document.documentElement.style.setProperty('--presence', animator.presence.toFixed(3));
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
@@ -121,6 +122,7 @@ api.onState(applyState);
 api.onAlert((alert) => animator.notify(alert.kind));
 api.onCursor(({ dx, dy }) => animator.look(dx / 500, dy / 350));
 api.onOpenPanel(() => setPanel(true));
+api.onPresence(({ visible }) => animator.setPresence(visible));
 api.getState().then(applyState);
 setInterval(() => animator.setBaseMood(moodFor(state)), 30 * 1000);
 

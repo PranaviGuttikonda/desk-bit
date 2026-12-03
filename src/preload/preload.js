@@ -17,4 +17,5 @@ contextBridge.exposeInMainWorld('bit', {
   onAlert: (fn) => ipcRenderer.on('alert', (_e, a) => fn(a)),
   onCursor: (fn) => ipcRenderer.on('cursor', (_e, c) => fn(c)),
   onOpenPanel: (fn) => ipcRenderer.on('open-panel', () => fn()),
+  onPresence: (fn) => ipcRenderer.on('presence', (_e, p) => fn(p)),
 });

@@ -42,6 +42,7 @@ class FullscreenWatcher extends EventEmitter {
     this.active = false;
     this.busy = false;
     this.blocked = false;
+    this.refusals = 0;
   }
 
   start() {
@@ -64,19 +65,25 @@ class FullscreenWatcher extends EventEmitter {
       if (err) {
         // -1719 also means "that window just went away", so only the words
         // macOS uses for a refusal count as missing permission.
-        const message = (stderr || err.message).trim();
+        // A single refusal can be a hiccup while apps switch; three in a row
+        // means the permission really is missing.
+        const message = (stderr || err.message).trim().split('\n').pop();
         if (/not allowed|assistive access|-1743|-25211/i.test(message)) {
-          line = 'needs Accessibility permission to spot full-screen apps';
-          full = false;
-          if (!this.blocked) {
-            this.blocked = true;
-            this.emit('blocked');
+          this.refusals += 1;
+          if (this.refusals >= 3) {
+            line = `needs Accessibility permission to spot full-screen apps (${message})`;
+            full = false;
+            if (!this.blocked) {
+              this.blocked = true;
+              this.emit('blocked');
+            }
           }
         }
       } else {
         try {
           const result = JSON.parse(stdout);
           this.blocked = false;
+          this.refusals = 0;
           const work = WORK_APPS.includes(result.app);
           full = Boolean(result.full) && !work;
           line = `front app: ${result.app} -> ${result.full ? (work ? 'full screen (work app, Bit stays)' : 'full screen') : 'normal'}`;

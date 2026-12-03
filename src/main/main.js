@@ -17,6 +17,36 @@ let panelOpen = false;
 let hideTimer = null;
 let fullscreen = null;
 let hiddenByUser = false;
+let leaving = false;
+let leaveTimer = null;
+const LEAVE_MS = 520;
+
+/**
+ * Given: a request to show or hide Bit.
+ * Approach: the window itself appears or disappears instantly, so the page
+ * plays the motion. Showing: show the window, then let Bit pop up out of the
+ * ground. Hiding: let Bit duck and sink first, then hide the window. A show
+ * that arrives mid-exit cancels the exit.
+ */
+function appear({ focus = false } = {}) {
+  clearTimeout(leaveTimer);
+  const wasHidden = !win.isVisible() || leaving;
+  leaving = false;
+  if (!win.isVisible()) (focus ? win.show() : win.showInactive());
+  else if (focus) win.focus();
+  if (wasHidden) send('presence', { visible: true });
+}
+
+function vanish() {
+  if (!win.isVisible() || leaving) return;
+  leaving = true;
+  send('presence', { visible: false });
+  leaveTimer = setTimeout(() => {
+    leaving = false;
+    win.hide();
+    updateTray();
+  }, LEAVE_MS);
+}
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -65,7 +95,7 @@ function createWindow() {
   // this off while the pointer is over Bit or one of its controls.
   win.setIgnoreMouseEvents(true, { forward: true });
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
-  win.once('ready-to-show', () => { if (!autoHide() && !fullscreen?.active) win.showInactive(); });
+  win.once('ready-to-show', () => { if (!autoHide() && !fullscreen?.active) appear(); });
   win.on('closed', () => { win = null; });
 }
 
@@ -101,20 +131,20 @@ function syncVisibility() {
   // A full-screen app (video, slides, game) always wins: Bit waits it out
   // and the Mac notification still goes through.
   if (fullscreen?.active) {
-    if (win.isVisible()) win.hide();
+    vanish();
     return;
   }
   if (!autoHide()) {
-    if (!win.isVisible() && !hiddenByUser) win.showInactive();
+    if ((!win.isVisible() || leaving) && !hiddenByUser) appear();
     return;
   }
   if (scheduler.pending) {
-    if (!win.isVisible()) win.showInactive();
+    if (!win.isVisible() || leaving) appear();
     return;
   }
   if (panelOpen || dragTimer) return;
   hideTimer = setTimeout(() => {
-    if (autoHide() && !scheduler.pending && !panelOpen && win.isVisible()) { win.hide(); updateTray(); }
+    if (autoHide() && !scheduler.pending && !panelOpen && win.isVisible()) vanish();
   }, 3000);
 }
 
@@ -149,15 +179,15 @@ function updateTray() {
   const { reminders, focusUntil } = scheduler.snapshot();
   const next = reminders[0];
   const focusing = focusUntil > Date.now();
-  const visible = win && win.isVisible();
+  const visible = Boolean(win && win.isVisible() && !leaving);
   tray.setToolTip(next ? `Next: ${next.text}` : 'Bit');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: next ? `Next: ${next.text.slice(0, 40)} (${formatWhen(next.snooze || next.at)})` : 'No reminders yet', enabled: false },
     { type: 'separator' },
-    { label: 'Add reminder…', click: () => { win.show(); send('open-panel'); } },
+    { label: 'Add reminder…', click: () => { hiddenByUser = false; appear({ focus: true }); send('open-panel'); } },
     { label: focusing ? 'Stop focus' : 'Start 25-min focus', click: () => scheduler.toggleFocus() },
     { type: 'separator' },
-    { label: visible ? 'Hide Bit' : 'Show Bit', click: () => { hiddenByUser = win.isVisible(); if (hiddenByUser) win.hide(); else win.show(); updateTray(); } },
+    { label: visible ? 'Hide Bit' : 'Show Bit', click: () => { hiddenByUser = visible; if (visible) vanish(); else appear(); updateTray(); } },
     ...(fullscreen?.blocked ? [{ label: 'Allow hiding during full-screen apps…', click: () => shell.openExternal(SETTINGS_URL) }] : []),
     { label: 'Hide until something is due', type: 'checkbox', checked: autoHide(), click: (item) => scheduler.setSetting('autoHide', item.checked) },
     { label: 'Open at login', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }) },
@@ -229,6 +259,6 @@ app.whenReady().then(() => {
   fullscreen.start();
 });
 
-app.on('second-instance', () => { hiddenByUser = false; win?.show(); syncVisibility(); });
+app.on('second-instance', () => { hiddenByUser = false; if (win) appear(); syncVisibility(); });
 app.on('before-quit', () => { scheduler?.stop(); fullscreen?.stop(); store?.flush(); });
 app.on('window-all-closed', () => app.quit());
