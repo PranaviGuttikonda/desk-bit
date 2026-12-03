@@ -75,10 +75,10 @@ export class Animator {
 
   /**
    * Given: whether Bit should be on screen.
-   * Approach: animate `presence` between 0 and 1. Arriving: Bit eases up
-   * from behind his ledge until his eyes clear it, looks around, then comes
-   * the rest of the way up and settles. Leaving: he waves bye and sinks back
-   * down behind it.
+   * Approach: animate `presence` between 0 and 1. Arriving: Bit climbs up
+   * from behind his ledge: his head peeks over, he looks around, grabs the
+   * edge, hauls himself up and lands. Leaving: he waves bye and sinks
+   * back down behind it.
    */
   setPresence(visible) {
     this.presenceTarget = visible ? 1 : 0;
@@ -199,7 +199,7 @@ export class Animator {
     // screen) and goes back down behind it. While he moves, the page clips
     // him at his feet line (`clip`), so that edge reads as a real ledge.
     const arriving = this.presenceTarget === 1;
-    this.presence = arriving ? Math.min(1, this.presence + dt / 1.3) : Math.max(0, this.presence - dt);
+    this.presence = arriving ? Math.min(1, this.presence + dt / (st.peek ? 1 : 1.7)) : Math.max(0, this.presence - dt);
     let enter = 0, crouch = 0;
     const size = 1;
     this.fade = 1;
@@ -222,26 +222,47 @@ export class Animator {
       }
     } else if (arriving && this.presence < 1) {
       const q = this.presence;
-      const PEEK_AT = -0.8;
       if (st.peek) {
         // Full screen: just rise over the screen's edge.
         const k = smooth(Math.min(1, q / 0.7));
         enter = -1.9 * (1 - k);
-      } else if (q < 0.35) {
-        // Peek: ease up until his eyes clear the edge.
-        const k = 1 - (1 - q / 0.35) ** 3;
-        enter = -2.4 + (2.4 + PEEK_AT) * k;
-      } else if (q < 0.6) {
-        // Look around, curious, before coming up.
-        const k = (q - 0.35) / 0.25;
-        enter = PEEK_AT + Math.sin(k * Math.PI) * 0.04;
-        st.eyeX = Math.sin(k * Math.PI * 2) * 0.7;
-        st.face = 'curious';
       } else {
-        // Then come all the way up and settle, with a whisper of overshoot.
-        const k = (q - 0.6) / 0.4;
-        const c = 1.1;
-        enter = PEEK_AT * (1 - (1 + (c + 1) * (k - 1) ** 3 + c * (k - 1) ** 2));
+        // Climb up over the ledge: his head peeks over, he looks around,
+        // his hands grab the edge on both sides of his head, then he hauls
+        // himself up, springs over and lands.
+        const span = (a, b) => clamp((q - a) / (b - a), 0, 1);
+        const easeOut = (x) => 1 - (1 - x) ** 3;
+        let grip = 0, push = 0;
+        st.face = null;
+        if (q < 0.25) {
+          enter = -2.2 + 1.55 * easeOut(span(0, 0.25));
+        } else if (q < 0.45) {
+          const k = span(0.25, 0.45);
+          enter = -0.65;
+          st.eyeX = Math.sin(k * Math.PI * 2) * 0.75;
+          st.face = 'curious';
+        } else if (q < 0.55) {
+          grip = smooth(span(0.45, 0.55));
+          enter = -0.65 + 0.15 * grip;
+        } else if (q < 0.72) {
+          const k = span(0.55, 0.72);
+          enter = -0.5 + 0.85 * easeOut(k) + Math.sin(k * Math.PI * 6) * 0.015 * (1 - k);
+          grip = 1 - smooth(k);
+          push = Math.sin(k * Math.PI);
+          crouch = -0.08 * Math.sin(k * Math.PI);
+        } else if (q < 0.86) {
+          const k = span(0.72, 0.86);
+          enter = 0.35 * (1 - k * k);
+        } else {
+          crouch = Math.sin(span(0.86, 1) * Math.PI) * 0.13;
+          st.face = 'happy';
+        }
+        // Gripping: arms straight out to the sides, past the edges of his
+        // head, hands resting on the ledge. Pushing: arms press down and back.
+        p.shoulderL.rotation.x = -0.3 * grip + 0.35 * push;
+        p.shoulderR.rotation.x = -0.3 * grip + 0.35 * push;
+        p.shoulderL.rotation.z = -0.28 - 1.35 * grip - 0.2 * push;
+        p.shoulderR.rotation.z = 0.28 + 1.35 * grip + 0.2 * push;
       }
     }
     this.duckLevel = approach(this.duckLevel, st.peek && st.duck ? 1 : 0, 7, dt);
