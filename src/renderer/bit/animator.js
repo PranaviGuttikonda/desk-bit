@@ -203,8 +203,8 @@ export class Animator {
     // screen) and goes back down behind it. While he moves, the page clips
     // him at his feet line (`clip`), so that edge reads as a real ledge.
     const arriving = this.presenceTarget === 1;
-    const leaveTime = this.waveBye ? 1 : 0.5;
-    this.presence = arriving ? Math.min(1, this.presence + dt / (st.peek ? 1 : 2.4)) : Math.max(0, this.presence - dt / leaveTime);
+    const leaveTime = this.waveBye ? 1 : st.peek ? 0.8 : 0.5;
+    this.presence = arriving ? Math.min(1, this.presence + dt / (st.peek ? 1.1 : 2)) : Math.max(0, this.presence - dt / leaveTime);
     let enter = 0, crouch = 0;
     const size = 1;
     this.fade = 1;
@@ -222,61 +222,43 @@ export class Animator {
         p.shoulderL.rotation.z = -0.28 - up * (1.3 + Math.sin(q * 42) * 0.4);
         st.face = 'happy';
       } else {
-        // Sink smoothly back down behind the edge.
+        // Sink smoothly back down behind the edge (ease in and out, no jolt).
         const r = (q - sinkFrom) / (1 - sinkFrom);
-        enter = -2.4 * r * r * (3 - 2 * r);
+        enter = -2.4 * smooth(r);
       }
     } else if (arriving && this.presence < 1) {
       const q = this.presence;
       if (st.peek) {
-        // Full screen: just rise over the screen's edge.
-        const k = smooth(Math.min(1, q / 0.7));
-        enter = -1.9 * (1 - k);
+        // Full screen: rise calmly over the screen's edge.
+        enter = -1.9 * (1 - smooth(q));
       } else {
-        // Climb up over the ledge, cutely: his head peeks over, he looks
-        // around, grabs the edge, then scrambles up in three little heaves,
-        // tilting side to side, and settles. He never jumps above the edge.
+        // Climb up over the ledge: his head peeks over, he glances around,
+        // grabs the edge, then pulls himself up in one steady motion.
         const span = (a, b) => clamp((q - a) / (b - a), 0, 1);
-        const easeOut = (x) => 1 - (1 - x) ** 3;
         const PEEK_AT = -0.6;
-        let gripL = 0, gripR = 0, tilt = 0;
+        let grip = 0;
         st.face = null;
-        if (q < 0.2) {
-          enter = -2.2 + (2.2 + PEEK_AT) * easeOut(span(0, 0.2));
-        } else if (q < 0.36) {
+        if (q < 0.25) {
+          enter = -2.2 + (2.2 + PEEK_AT) * smooth(span(0, 0.25));
+        } else if (q < 0.42) {
           enter = PEEK_AT;
-          st.eyeX = Math.sin(span(0.2, 0.36) * Math.PI * 2) * 0.75;
-          st.face = 'curious';
-        } else if (q < 0.44) {
-          const g = smooth(span(0.36, 0.44));
-          gripL = gripR = g;
-          enter = PEEK_AT + 0.08 * g;
-        } else if (q < 0.88) {
-          // Three heaves: each one lifts him a third of the way, leaning to
-          // alternate sides, with the arm on that side doing the pulling.
-          const k = span(0.44, 0.88) * 3;
-          const step = Math.min(2, Math.floor(k));
-          const f = smooth(k - step);
-          const climbed = (step + f) / 3;
-          enter = (PEEK_AT + 0.08) * (1 - climbed);
-          const side = step % 2 ? -1 : 1;
-          tilt = side * Math.sin(f * Math.PI) * 0.09;
-          const hold = 1 - smooth(span(0.78, 0.88));
-          gripL = hold * (side > 0 ? 1 : 0.6 + 0.4 * (1 - Math.sin(f * Math.PI)));
-          gripR = hold * (side < 0 ? 1 : 0.6 + 0.4 * (1 - Math.sin(f * Math.PI)));
-          crouch = Math.sin(f * Math.PI) * 0.04;
-          st.face = 'curious';
+          st.eyeX = Math.sin(span(0.25, 0.42) * Math.PI * 2) * 0.6;
+        } else if (q < 0.5) {
+          grip = smooth(span(0.42, 0.5));
+          enter = PEEK_AT + 0.06 * grip;
+        } else if (q < 0.92) {
+          const k = span(0.5, 0.92);
+          enter = (PEEK_AT + 0.06) * (1 - smooth(k));
+          grip = 1 - smooth(span(0.8, 0.92));
         } else {
-          crouch = Math.sin(span(0.88, 1) * Math.PI) * 0.1;
-          st.face = 'happy';
+          crouch = Math.sin(span(0.92, 1) * Math.PI) * 0.05;
         }
         // Gripping: arms out to the sides, past the edges of his head, hands
         // resting on the ledge.
-        p.shoulderL.rotation.x = -0.3 * gripL;
-        p.shoulderR.rotation.x = -0.3 * gripR;
-        p.shoulderL.rotation.z = -0.28 - 1.35 * gripL;
-        p.shoulderR.rotation.z = 0.28 + 1.35 * gripR;
-        p.squash.rotation.z = tilt;
+        p.shoulderL.rotation.x = -0.3 * grip;
+        p.shoulderR.rotation.x = -0.3 * grip;
+        p.shoulderL.rotation.z = -0.28 - 1.35 * grip;
+        p.shoulderR.rotation.z = 0.28 + 1.35 * grip;
       }
     }
     this.duckLevel = approach(this.duckLevel, st.peek && st.duck ? 1 : 0, 7, dt);
