@@ -5,7 +5,9 @@ const { Scheduler } = require('./scheduler');
 const { FullscreenWatcher, SETTINGS_URL } = require('./fullscreen');
 
 const PET = { width: 200, height: 250 };
-const PEEK = { width: 170, height: 96 };
+const PEEK = { width: 170, height: 120 };
+const PEEK_OPEN = { width: 260, height: 250 };
+const PEEK_GRACE = 6000;
 const PANEL = { width: 300, height: 610 };
 // Bit's feet are this far above the bottom of his window.
 const FEET = 14;
@@ -31,6 +33,13 @@ let moving = false;
 let tween = null;
 let perchPausedUntil = 0;
 let lastWindow = null;
+// Full screen: Bit peeks for a few seconds after you enter, then hides until
+// something needs you. `peekUntil` ends that first look early if you move the mouse.
+let peekUntil = 0;
+let peekShownAt = 0;
+let peekOpen = false;
+let peekTimer = null;
+let lastCursor = null;
 
 /**
  * Given: a request to show or hide Bit.
@@ -124,9 +133,16 @@ function trackCursor() {
     if (!win || dragTimer) return;
     const c = screen.getCursorScreenPoint();
     const b = win.getBounds();
+    // Moving the mouse during a full-screen app means you're busy: end the first look.
+    const moved = lastCursor && Math.hypot(c.x - lastCursor.x, c.y - lastCursor.y) > 30;
+    lastCursor = c;
+    if (moved && mode === 'peek' && !scheduler.pending && !peekOpen && Date.now() < peekUntil && Date.now() - peekShownAt > 1500) {
+      peekUntil = 0;
+      syncVisibility();
+    }
     const left = panelOpen && store.get('panelSide') === 'left';
-    const centerX = left ? b.x + PET.width / 2 : b.x + b.width - PET.width / 2;
-    const headY = mode === 'peek' ? b.y + 55 : b.y + b.height - 130;
+    const centerX = mode === 'peek' ? b.x + b.width - PEEK.width / 2 : left ? b.x + PET.width / 2 : b.x + b.width - PET.width / 2;
+    const headY = mode === 'peek' ? b.y + b.height - 45 : b.y + b.height - 130;
     send('cursor', { dx: c.x - centerX, dy: c.y - headY });
   }, 50);
 }
@@ -175,7 +191,7 @@ function setMode(next) {
  * hops out of view, the window jumps, and he peeks back up and hops in.
  */
 function moveTo(spot) {
-  if (!spot || !win || panelOpen || dragTimer || moving) return;
+  if (!spot || !win || panelOpen || peekOpen || dragTimer || moving) return;
   const b = win.getBounds();
   const t = spot.bounds;
   const far = Math.hypot(t.x - b.x, t.y - b.y);
@@ -225,10 +241,19 @@ function relocate() {
 function syncVisibility() {
   clearTimeout(hideTimer);
   if (!win) return;
-  // A full-screen app (video, slides, game): Bit peeks from the top, or with
-  // peeking off waits it out; the Mac notification still goes through.
-  if (fullscreen?.active && !setting('peek', true)) {
-    vanish();
+  // A full-screen app (video, slides, game). With peeking off Bit waits it
+  // out. With it on, he peeks for a few seconds, then only comes back up
+  // when a reminder or break is waiting. The Mac notification goes through
+  // either way.
+  if (fullscreen?.active) {
+    clearTimeout(peekTimer);
+    const wanted = setting('peek', true) && (scheduler.pending || peekOpen || Date.now() < peekUntil);
+    if (wanted) {
+      if (!win.isVisible() || leaving) { appear(); peekShownAt = Date.now(); }
+      if (!scheduler.pending && !peekOpen) peekTimer = setTimeout(syncVisibility, Math.max(0, peekUntil - Date.now()) + 50);
+    } else {
+      vanish();
+    }
     return;
   }
   if (!autoHide()) {
@@ -328,6 +353,16 @@ function registerIpc() {
     }
   });
   ipcMain.on('panel', (_e, open) => { if (mode !== 'peek') setPanel(Boolean(open)); });
+  // Clicking a peeking Bit with a reminder waiting opens the whole message above his head.
+  ipcMain.on('peek:open', (_e, open) => {
+    if (mode !== 'peek' || Boolean(open) === peekOpen) return;
+    peekOpen = Boolean(open);
+    const b = win.getBounds();
+    const size = peekOpen ? PEEK_OPEN : PEEK;
+    win.setBounds({ x: b.x + b.width - size.width, y: b.y + b.height - size.height, ...size });
+    if (peekOpen) win.focus();
+    else syncVisibility();
+  });
   ipcMain.on('mouse:ignore', (_e, ignore) => win?.setIgnoreMouseEvents(Boolean(ignore), { forward: true }));
 
   // Dragging Bit moves the whole window: follow the cursor until the mouse is released.
@@ -373,7 +408,13 @@ app.whenReady().then(() => {
   trackCursor();
   scheduler.start();
   fullscreen = new FullscreenWatcher();
-  fullscreen.on('change', () => { syncVisibility(); relocate(); updateTray(); });
+  fullscreen.on('change', (active) => {
+    peekUntil = active ? Date.now() + PEEK_GRACE : 0;
+    peekOpen = false;
+    syncVisibility();
+    relocate();
+    updateTray();
+  });
   fullscreen.on('window', (info) => { lastWindow = info; relocate(); });
   fullscreen.on('blocked', () => {
     updateTray();

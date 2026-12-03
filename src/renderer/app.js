@@ -30,7 +30,8 @@ let mode = 'home';
  * edge of the screen he looks like he is peeking over it.
  */
 function resize() {
-  const w = stage.clientWidth, h = stage.clientHeight;
+  const canvas = renderer.domElement;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -49,9 +50,10 @@ function setMode(next) {
   document.body.classList.toggle('peek', mode === 'peek');
   animator.setPeek(mode === 'peek');
   if (mode === 'peek' && panelOpen) setPanel(false);
+  if (mode !== 'peek') setPeekOpen(false);
   resize();
 }
-new ResizeObserver(resize).observe(stage);
+new ResizeObserver(resize).observe(renderer.domElement);
 resize();
 
 let last = performance.now();
@@ -102,7 +104,10 @@ function applyState(s) {
 
   const bubble = $('bubble');
   bubble.classList.toggle('on', Boolean(s.pending));
+  document.body.classList.toggle('has-alert', Boolean(s.pending));
+  if (!s.pending) setPeekOpen(false);
   if (s.pending) {
+    $('peekTag').textContent = `${KIND_LABEL[s.pending.kind] || 'Bit'} · click me`;
     $('bubbleKind').textContent = KIND_LABEL[s.pending.kind] || 'Bit';
     $('bubbleText').textContent = s.pending.text;
     $('bubbleSnooze').hidden = s.pending.kind === 'focusdone';
@@ -154,7 +159,8 @@ api.onAlert((alert) => animator.notify(alert.kind));
 api.onCursor(({ dx, dy }) => {
   animator.look(dx / 500, dy / 350);
   // Peeking: duck out of the way when the cursor comes close (video controls live down there).
-  if (mode === 'peek') animator.setDuck(Math.hypot(dx, dy) < 150);
+  // Not while something is waiting: then you need to be able to click him.
+  if (mode === 'peek') animator.setDuck(!state.pending && Math.hypot(dx, dy) < 150);
   behavior.onCursor(dx, dy);
 });
 api.onMode(setMode);
@@ -163,6 +169,19 @@ api.onPanelSide((side) => document.body.classList.toggle('side-left', side === '
 api.onPresence(({ visible }) => animator.setPresence(visible));
 api.getState().then((s) => { applyState(s); if (s.mode) setMode(s.mode); });
 setInterval(() => behavior.tick(moodFor(state)), 250);
+
+/* ---------- full-screen peek ---------- */
+
+let peekOpen = false;
+
+/** Shows or tucks away the whole message above a peeking Bit. */
+function setPeekOpen(open) {
+  if (open === peekOpen) return;
+  peekOpen = open;
+  document.body.classList.toggle('expanded', open);
+  api.openPeek(open);
+  setInteractive(open);
+}
 
 /* ---------- panel ---------- */
 
@@ -232,7 +251,7 @@ function setPanel(open) {
 
 $('fab').addEventListener('click', () => setPanel(!panelOpen));
 $('closePanel').addEventListener('click', () => setPanel(false));
-window.addEventListener('blur', () => { if (panelOpen) setPanel(false); });
+window.addEventListener('blur', () => { if (panelOpen) setPanel(false); if (peekOpen) setPeekOpen(false); });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panelOpen) setPanel(false); });
 for (const b of document.querySelectorAll('.tabs [role="tab"]')) b.addEventListener('click', () => showTab(b.dataset.tab));
 
@@ -316,8 +335,10 @@ window.addEventListener('mouseup', () => {
   if (!press) return;
   api.dragEnd();
   if (!press.moved) {
-    if (mode === 'peek') animator.express('happy', 1200);
-    else setPanel(!panelOpen);
+    if (mode === 'peek') {
+      if (state.pending) setPeekOpen(!peekOpen);
+      else animator.express('happy', 1200);
+    } else setPanel(!panelOpen);
   }
   press = null;
 });

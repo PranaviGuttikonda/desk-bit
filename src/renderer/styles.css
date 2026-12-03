@@ -198,8 +198,32 @@ body.open .stage { margin-top: -96px; }
 body.side-left .stage { align-self: flex-start; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: var(--fade, 1); }
 /* Peeking: a short window on the bottom edge of the screen shows just the top of Bit's head. */
-body.peek .stage { width: 170px; height: 96px; }
-body.peek .bubble, body.peek .fab { display: none; }
+body.peek .stage { width: 170px; height: 120px; }
+body.peek .stage canvas { top: auto; left: auto; right: 0; width: 170px; height: 96px; }
+body.peek .fab, body.peek .bubble { display: none; }
+body.peek.expanded .stage { width: 260px; height: 250px; }
+body.peek.expanded .bubble.on { display: flex; top: auto; bottom: 98px; left: 8px; right: 8px; }
+
+/* With a reminder waiting, a small tag rides above his head instead of the whole message. */
+.peek-tag { display: none; }
+body.peek.has-alert:not(.expanded) .peek-tag {
+  position: absolute;
+  top: 0;
+  right: 85px;
+  transform: translateX(50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+body.peek.has-alert:not(.expanded) .peek-tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #ffb547; }
 body.grab .stage canvas { cursor: grab; }
 body.open .bubble { display: none; }
 

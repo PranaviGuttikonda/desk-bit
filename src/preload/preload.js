@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('bit', {
   toggleFocus: (minutes) => ipcRenderer.send('focus:toggle', minutes),
   setSetting: (key, value) => ipcRenderer.send('settings:set', { key, value }),
   setPanel: (open) => ipcRenderer.send('panel', open),
+  openPeek: (open) => ipcRenderer.send('peek:open', open),
   ignoreMouse: (ignore) => ipcRenderer.send('mouse:ignore', ignore),
   dragStart: () => ipcRenderer.send('drag:start'),
   dragEnd: () => ipcRenderer.send('drag:end'),
