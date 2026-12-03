@@ -47,6 +47,81 @@ const icons = {
   },
 };
 
+function heart(cx, x, y, s) {
+  cx.beginPath();
+  cx.moveTo(x, y + s * 0.35);
+  cx.bezierCurveTo(x, y, x - s * 0.5, y - s * 0.1, x - s * 0.5, y + s * 0.3);
+  cx.bezierCurveTo(x - s * 0.5, y + s * 0.6, x - s * 0.1, y + s * 0.75, x, y + s);
+  cx.bezierCurveTo(x + s * 0.1, y + s * 0.75, x + s * 0.5, y + s * 0.6, x + s * 0.5, y + s * 0.3);
+  cx.bezierCurveTo(x + s * 0.5, y - s * 0.1, x, y, x, y + s * 0.35);
+  cx.fill();
+}
+
+function arcEye(cx, x, my, up = true) {
+  cx.beginPath();
+  cx.moveTo(x + 4, my + (up ? 26 : -6));
+  cx.quadraticCurveTo(x + EYE_W / 2, up ? my - 58 : my + 46, x + EYE_W - 4, my + (up ? 26 : -6));
+  cx.stroke();
+}
+
+// Short-lived expressions the behavior layer picks (see behavior.js).
+const expressions = {
+  happy(cx, { lx, rx, my }) {
+    cx.lineWidth = 24;
+    arcEye(cx, lx, my); arcEye(cx, rx, my);
+  },
+  wink(cx, { lx, rx, my }) {
+    roundRect(cx, rx, my - 46, EYE_W, 92, 24); cx.fill();
+    cx.lineWidth = 22;
+    cx.beginPath(); cx.moveTo(lx + 6, my + 4); cx.quadraticCurveTo(lx + EYE_W / 2, my + 30, lx + EYE_W - 6, my + 4); cx.stroke();
+  },
+  surprised(cx, { lx, rx, my }) {
+    for (const x of [lx - 6, rx - 6]) { roundRect(cx, x, my - 62, EYE_W + 12, 124, 32); cx.fill(); }
+  },
+  curious(cx, { lx, rx, my }) {
+    roundRect(cx, lx, my - 34, EYE_W, 68, 24); cx.fill();
+    roundRect(cx, rx - 4, my - 56, EYE_W + 8, 112, 28); cx.fill();
+  },
+  love(cx, { lx, rx, my, now }) {
+    cx.fillStyle = '#FF8FAB';
+    const s = 96 + Math.sin(now / 130) * 8;
+    heart(cx, lx + EYE_W / 2, my - s / 2, s);
+    heart(cx, rx + EYE_W / 2, my - s / 2, s);
+  },
+  hum(cx, { lx, rx, my, now, W, H }) {
+    cx.lineWidth = 22;
+    arcEye(cx, lx, my + 10, false); arcEye(cx, rx, my + 10, false);
+    cx.font = '700 54px -apple-system, system-ui, sans-serif';
+    for (let i = 0; i < 2; i++) {
+      const p = ((now / 1600) + i * 0.5) % 1;
+      cx.globalAlpha = Math.sin(p * Math.PI);
+      cx.fillText(i ? '♫' : '♪', W * (0.8 + i * 0.08) + Math.sin(p * 6) * 6, H * (0.42 - p * 0.3));
+    }
+    cx.globalAlpha = 1;
+  },
+  yawn(cx, { lx, rx, my }) {
+    cx.lineWidth = 20;
+    for (const [x, dir] of [[lx, 1], [rx, -1]]) {
+      const a = dir > 0 ? x + 10 : x + EYE_W - 10, b = dir > 0 ? x + EYE_W - 10 : x + 10;
+      cx.beginPath(); cx.moveTo(a, my - 24); cx.lineTo(b, my); cx.lineTo(a, my + 24); cx.stroke();
+    }
+  },
+  dizzy(cx, { lx, rx, my, now }) {
+    cx.lineWidth = 15;
+    for (const x of [lx, rx]) {
+      const c = x + EYE_W / 2;
+      cx.beginPath();
+      for (let k = 0; k <= 60; k++) {
+        const a = k / 60 * Math.PI * 4 + now / 90;
+        const r = 6 + k * 0.72;
+        const px = c + Math.cos(a) * r, py = my + Math.sin(a) * r;
+        if (k) cx.lineTo(px, py); else cx.moveTo(px, py);
+      }
+      cx.stroke();
+    }
+  },
+};
+
 /**
  * Draws Bit's face screen for one frame.
  *
@@ -83,6 +158,8 @@ export function drawFace(face, st, now, n) {
     }
   } else if (icon && icons[icon]) {
     icons[icon](cx, mx, my, n, st, H);
+  } else if (st.face && expressions[st.face]) {
+    expressions[st.face](cx, { lx, rx, my, now, W, H });
   } else if (icon === 'stretch' || st.mood === 'happy') {
     cx.lineWidth = 24;
     for (const x of [lx, rx]) {
@@ -94,6 +171,10 @@ export function drawFace(face, st, now, n) {
     cx.font = '800 54px -apple-system, system-ui, sans-serif';
     cx.fillText('z', W * 0.78, H * 0.3);
     cx.globalAlpha = 1;
+  } else if (st.mood === 'drowsy') {
+    // Heavy lids: the top half of each eye is gone.
+    const h = 44 * (1 - st.blink * 0.85);
+    for (const x of [lx, rx]) { roundRect(cx, x, my + 6, EYE_W, h, Math.min(20, h / 2)); cx.fill(); }
   } else if (st.mood === 'focus') {
     for (const x of [lx, rx]) { roundRect(cx, x, my - 14, EYE_W, 32, 16); cx.fill(); }
     const left = Math.max(0, st.focusUntil - Date.now());

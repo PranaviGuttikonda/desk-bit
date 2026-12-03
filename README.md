@@ -7,7 +7,8 @@ A tiny 3D robot that lives on your Mac desktop. Bit floats in the corner of your
 ## Features
 
 - **Always on your desktop.** A transparent, always-on-top window that shows on every Space. Empty parts of the window let clicks through to whatever is underneath.
-- **Alive.** Bit breathes, blinks at random, and turns its head and eyes toward your cursor anywhere on screen. It gets sleepy late at night.
+- **Alive.** Bit breathes, blinks at random, and turns its head and eyes toward your cursor anywhere on screen.
+- **A personality of its own.** While you work, Bit looks around, winks, squints happily, tilts its head, bounces, stretches and hums along in its headphones. It gets curious when your cursor comes close, makes heart eyes when you hover over it, and goes dizzy if you shake the mouse. Leave the mouse alone and it gets drowsy, yawns and falls asleep (sooner at night); move it and Bit wakes with a start.
 - **Reminders.** One-time, daily or weekday reminders. When one is due, Bit's ears twitch while a message "loads" on its screen, it leans in, taps its screen, and shows a speech bubble with Done and Snooze. You also get a macOS notification.
 - **Breaks.** Optional water (every 90 minutes) and stretch (every hour) nudges.
 - **Focus.** A 25-minute focus timer shown on Bit's face, with a small celebration at the end.
@@ -83,6 +84,7 @@ src/
       model.js       the 3D model built from rounded boxes
       face.js        screen expressions and icons
       animator.js    breathing, blinking, gestures
+      behavior.js    personality: sleepiness, reactions, idle acts
 assets/              app and menu bar icons
 test/                scheduler tests (node:test)
 ```

@@ -1,6 +1,7 @@
 import * as THREE from '../../node_modules/three/build/three.module.js';
 import { createBit } from './bit/model.js';
 import { Animator } from './bit/animator.js';
+import { Behavior } from './bit/behavior.js';
 
 const api = window.bit;
 const $ = (id) => document.getElementById(id);
@@ -18,6 +19,7 @@ renderer.toneMappingExposure = 1.05;
 stage.prepend(renderer.domElement);
 
 const animator = new Animator(parts, { reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
+const behavior = new Behavior(animator);
 
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
@@ -47,22 +49,23 @@ requestAnimationFrame(frame);
 let state = { reminders: [], settings: {}, focusUntil: 0, pending: null };
 const KIND_LABEL = { reminder: 'Reminder', water: 'Break', stretch: 'Break', focusdone: 'Focus' };
 
+// Focus and alerts come from the main process; everything else is Bit's own
+// behavior (sleepiness, reactions, idle acts) in behavior.js.
 function moodFor(s) {
-  const hour = new Date().getHours();
   if (s.focusUntil > Date.now()) return 'focus';
   if (s.pending) return 'alert';
-  if (hour >= 23 || hour < 7) return 'sleepy';
   return 'idle';
 }
 
 function applyState(s) {
   state = s;
   animator.setFocusUntil(s.focusUntil);
-  animator.setBaseMood(moodFor(s));
+  behavior.tick(moodFor(s));
 
   const headphones = s.settings.headphones !== false;
   parts.headphones.visible = headphones;
   parts.earL.visible = parts.earR.visible = !headphones;
+  behavior.headphones = headphones;
   $('sWater').checked = Boolean(s.settings.water);
   $('sStretch').checked = Boolean(s.settings.stretch);
   $('sHeadphones').checked = headphones;
@@ -120,11 +123,14 @@ function renderList() {
 
 api.onState(applyState);
 api.onAlert((alert) => animator.notify(alert.kind));
-api.onCursor(({ dx, dy }) => animator.look(dx / 500, dy / 350));
+api.onCursor(({ dx, dy }) => {
+  animator.look(dx / 500, dy / 350);
+  behavior.onCursor(dx, dy);
+});
 api.onOpenPanel(() => setPanel(true));
 api.onPresence(({ visible }) => animator.setPresence(visible));
 api.getState().then(applyState);
-setInterval(() => animator.setBaseMood(moodFor(state)), 30 * 1000);
+setInterval(() => behavior.tick(moodFor(state)), 250);
 
 /* ---------- panel ---------- */
 
@@ -201,6 +207,7 @@ window.addEventListener('mousemove', (e) => {
   const onControl = Boolean(document.elementFromPoint(e.clientX, e.clientY)?.closest('.hit'));
   document.body.classList.toggle('near', onBot || onControl);
   document.body.classList.toggle('grab', onBot);
+  behavior.onHover(onBot);
   if (!panelOpen && !press) setInteractive(onBot || onControl);
 });
 

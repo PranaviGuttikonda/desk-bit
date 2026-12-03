@@ -27,7 +27,30 @@ export class Animator {
       notice: null, noticeStart: 0, noticeUntil: 0, confetti: [],
       lookX: 0, lookY: 0, eyeX: 0, eyeY: 0,
       blink: 0, blinkStart: 0, nextBlink: 0, focusUntil: 0,
+      face: null, expr: null, exprUntil: 0,
+      gazeX: 0, gazeY: 0, gazeUntil: 0,
+      gesture: null, gestureStart: 0, gestureMs: 1, gestureDir: 1,
     };
+  }
+
+  /** Shows a short-lived face (wink, love, surprised, hum, yawn, curious, dizzy, happy) for `ms`. */
+  express(name, ms) {
+    this.st.expr = name;
+    this.st.exprUntil = performance.now() + ms;
+  }
+
+  /** Looks somewhere on purpose for `ms`, ignoring the cursor meanwhile. */
+  gaze(x, y, ms) {
+    Object.assign(this.st, { gazeX: clamp(x, -1, 1), gazeY: clamp(y, -1, 1), gazeUntil: performance.now() + ms });
+  }
+
+  /** Plays a body gesture: bounce, stretch, tilt, nod, bob, yawn or wobble. `dir` flips a tilt. */
+  gesture(name, ms, dir = 1) {
+    Object.assign(this.st, { gesture: name, gestureStart: performance.now(), gestureMs: ms, gestureDir: dir });
+  }
+
+  blinkNow() {
+    this.st.nextBlink = 0;
   }
 
   /** Points Bit's eyes and head toward a direction, each axis in -1..1. */
@@ -77,10 +100,18 @@ export class Animator {
     const kind = n >= 0 ? st.notice : null;
     const t = now / 1000;
     st.mood = now < st.happyUntil ? 'happy' : st.baseMood;
+    const calm = n < 0 && (st.mood === 'idle' || st.mood === 'drowsy');
+    st.face = calm && st.expr && now < st.exprUntil ? st.expr : null;
+
+    // Gestures run 0..1 over their length; `pulse` rises and falls once.
+    const g = calm && st.gesture ? (now - st.gestureStart) / st.gestureMs : 2;
+    const gesture = g >= 0 && g < 1 && !reduce ? st.gesture : null;
+    const pulse = gesture ? Math.sin(g * Math.PI) : 0;
 
     const follow = st.mood === 'sleepy' ? 0 : n >= 0 ? 0.25 : 1;
-    st.eyeX = approach(st.eyeX, st.lookX * follow, 8, dt);
-    st.eyeY = approach(st.eyeY, st.lookY * follow, 8, dt);
+    const gazing = calm && now < st.gazeUntil;
+    st.eyeX = approach(st.eyeX, gazing ? st.gazeX : st.lookX * follow, gazing ? 6 : 8, dt);
+    st.eyeY = approach(st.eyeY, gazing ? st.gazeY : st.lookY * follow, gazing ? 6 : 8, dt);
 
     const lean = env(0.35, 4.6, 0.5);
     const act = env(1.2, 4.2, 0.35);
@@ -94,21 +125,27 @@ export class Animator {
     p.cups[1].rotation.x = -twitch * 0.5;
 
     // Head
-    const tilt = st.mood === 'sleepy' ? 0.22 : st.mood === 'focus' ? 0.14 : 0.08;
+    const tilt = st.mood === 'sleepy' ? 0.22 : st.mood === 'drowsy' ? 0.16 : st.mood === 'focus' ? 0.14 : 0.08;
     let headX = tilt + st.eyeY * 0.16;
     let headZ = 0;
+    let headY = 0;
+    if (gesture === 'tilt') headZ = 0.26 * pulse * st.gestureDir;
+    if (gesture === 'nod') headX += Math.sin(g * Math.PI * 4) * 0.09;
+    if (gesture === 'bob') { headX += Math.sin(t * 7.5) * 0.08; headZ = Math.sin(t * 3.75) * 0.08; }
+    if (gesture === 'yawn' || gesture === 'stretch') headX -= 0.18 * pulse;
+    if (gesture === 'wobble') { headZ = Math.sin(t * 12) * 0.14 * pulse; headY = Math.cos(t * 12) * 0.2 * pulse; }
     if (n >= 0) {
       headX = kind === 'stretch' ? 0.02 - 0.12 * act : 0.02;
       if (kind === 'reminder' || kind === 'water') headZ = -0.08 * act;
       if (kind === 'focusdone' && !reduce) headZ = Math.sin(t * 9) * 0.09 * act;
     }
     const wiggle = st.mood === 'alert' && n < 0 && !reduce ? Math.sin(now / 45) * 0.07 * Math.max(0, Math.sin(now / 450)) ** 6 : 0;
-    p.head.rotation.y = approach(p.head.rotation.y, st.eyeX * 0.35, 5, dt);
+    p.head.rotation.y = approach(p.head.rotation.y, st.eyeX * 0.35 + headY, 5, dt);
     p.head.rotation.x = approach(p.head.rotation.x, headX, 5, dt);
     p.head.rotation.z = approach(p.head.rotation.z, (st.mood === 'alert' && n < 0 ? -0.1 : 0) + headZ + wiggle, 12, dt);
 
     // Breathing
-    const breath = reduce ? 0 : Math.sin(t * (st.mood === 'sleepy' ? 1.1 : 2.1));
+    const breath = reduce ? 0 : Math.sin(t * (st.mood === 'sleepy' ? 1.1 : st.mood === 'drowsy' ? 1.5 : 2.1));
     p.torso.scale.set(1 + breath * 0.008, 1 + breath * 0.018, 1 + breath * 0.008);
     p.neck.position.y = 0.92 + breath * 0.018;
 
@@ -121,15 +158,26 @@ export class Animator {
     }
     if (kind === 'stretch') { lz = -0.28 - 2.6 * act; rz = 0.28 + 2.6 * act; }
     if (kind === 'focusdone') { lz = -0.28 - (0.55 + 0.4 * sway) * act; rz = 0.28 + (0.55 - 0.4 * sway) * act; }
+    if (gesture === 'stretch') { lz = -0.28 - 2.5 * pulse; rz = 0.28 + 2.5 * pulse; }
+    if (gesture === 'yawn') { lz = -0.28 - 1.2 * pulse; rz = 0.28 + 1.2 * pulse; }
+    if (gesture === 'bob') { lz = -0.28 - 0.25 * (1 + Math.sin(t * 7.5)); rz = 0.28 + 0.25 * (1 - Math.sin(t * 7.5)); }
+    if (gesture === 'bounce') { lz = -0.28 - 0.5 * pulse; rz = 0.28 + 0.5 * pulse; }
     p.shoulderL.rotation.x = approach(p.shoulderL.rotation.x, lx, 10, dt);
     p.shoulderL.rotation.z = approach(p.shoulderL.rotation.z, lz, 10, dt);
     p.shoulderR.rotation.x = approach(p.shoulderR.rotation.x, rx, 10, dt);
     p.shoulderR.rotation.z = approach(p.shoulderR.rotation.z, rz, 10, dt);
 
     const shimmy = kind === 'focusdone' ? sway * act : 0;
-    p.squash.rotation.z = shimmy * 0.05;
+    p.squash.rotation.z = shimmy * 0.05 + (gesture === 'bob' ? Math.sin(t * 3.75) * 0.03 : 0);
     p.squash.position.x = shimmy * 0.05;
-    const reach = kind === 'stretch' ? 0.06 * act : 0;
+    const reach = kind === 'stretch' ? 0.06 * act : gesture === 'stretch' ? 0.05 * pulse : 0;
+    // Small hop: squash before and after, lift in the middle.
+    let hop = 0, hopSquash = 0;
+    if (gesture === 'bounce') {
+      if (g < 0.2) hopSquash = Math.sin((g / 0.2) * Math.PI) * 0.1;
+      else if (g < 0.85) hop = Math.sin(((g - 0.2) / 0.65) * Math.PI) * 0.28;
+      else hopSquash = Math.sin(((g - 0.85) / 0.15) * Math.PI) * 0.08;
+    }
 
     // Arriving and leaving
     const step = dt / (this.presenceTarget ? 0.55 : 0.45);
@@ -148,12 +196,13 @@ export class Animator {
       sink = fall * 0.4;
     }
     p.bot.scale.setScalar(size);
-    p.lift.position.y = -sink;
-    p.squash.scale.set((1 - reach * 0.4) * (1 + duck * 0.6), (1 + reach) * (1 - duck), (1 - reach * 0.4) * (1 + duck * 0.6));
+    p.lift.position.y = hop - sink;
+    const sq = duck + hopSquash;
+    p.squash.scale.set((1 - reach * 0.4) * (1 + sq * 0.6), (1 + reach) * (1 - sq), (1 - reach * 0.4) * (1 + sq * 0.6));
 
     // Random blinks
-    if (now > st.nextBlink) { st.blinkStart = now; st.nextBlink = now + 1800 + Math.random() * 3600; }
-    const b = (now - st.blinkStart) / 140;
+    if (now > st.nextBlink) { st.blinkStart = now; st.nextBlink = now + (st.mood === 'drowsy' ? 1200 : 1800) + Math.random() * 3600; }
+    const b = (now - st.blinkStart) / (st.mood === 'drowsy' ? 320 : 140);
     st.blink = b >= 0 && b < 2 ? (b < 1 ? b : 2 - b) : 0;
 
     drawFace(p.face, st, now, n);
