@@ -22,6 +22,7 @@ const animator = new Animator(parts, { reduceMotion: matchMedia('(prefers-reduce
 const behavior = new Behavior(animator);
 
 let mode = 'home';
+let ducking = false;
 
 /**
  * Given: the stage size and Bit's spot.
@@ -160,7 +161,13 @@ api.onCursor(({ dx, dy }) => {
   animator.look(dx / 500, dy / 350);
   // Peeking: duck out of the way when the cursor comes close (video controls live down there).
   // Not while something is waiting: then you need to be able to click him.
-  if (mode === 'peek') animator.setDuck(!state.pending && Math.hypot(dx, dy) < 150);
+  // Duck under 130px, come back past 200px, so he doesn't bob at the boundary.
+  if (mode === 'peek') {
+    const dist = Math.hypot(dx, dy);
+    if (state.pending || dist > 200) ducking = false;
+    else if (dist < 130) ducking = true;
+    animator.setDuck(ducking);
+  }
   behavior.onCursor(dx, dy);
 });
 api.onMode(setMode);

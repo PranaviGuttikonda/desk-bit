@@ -119,11 +119,14 @@ export class Animator {
     const kind = n >= 0 ? st.notice : null;
     const t = now / 1000;
     st.mood = now < st.happyUntil ? 'happy' : st.baseMood;
+    // Peeking from a full-screen app, only the face plays along: no body
+    // moves, which would pop more of him up over the edge.
     const calm = n < 0 && (st.mood === 'idle' || st.mood === 'drowsy');
+    const bodyFree = calm && !st.peek;
     st.face = calm && st.expr && now < st.exprUntil ? st.expr : null;
 
     // Gestures run 0..1 over their length; `pulse` rises and falls once.
-    const g = calm && st.gesture ? (now - st.gestureStart) / st.gestureMs : 2;
+    const g = bodyFree && st.gesture ? (now - st.gestureStart) / st.gestureMs : 2;
     const gesture = g >= 0 && g < 1 && !reduce ? st.gesture : null;
     const pulse = gesture ? Math.sin(g * Math.PI) : 0;
 

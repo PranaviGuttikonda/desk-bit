@@ -420,8 +420,10 @@ app.whenReady().then(() => {
   fullscreen.on('change', (active) => {
     peekUntil = active ? Date.now() + PEEK_GRACE : 0;
     peekOpen = false;
-    syncVisibility();
+    // Move first (quietly, out of sight), then decide whether to show him,
+    // so he never flashes at his old spot before going to the new one.
     relocate();
+    syncVisibility();
     updateTray();
   });
   fullscreen.on('window', (info) => { lastWindow = info; relocate(); });
