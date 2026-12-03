@@ -82,11 +82,45 @@ export class Animator {
    * back down behind it.
    */
   setPresence(visible, { wave = true } = {}) {
-    this.presenceTarget = visible ? 1 : 0;
+    const target = visible ? 1 : 0;
+    const midway = this.presence > 0.001 && this.presence < 0.999;
+    const turning = target !== this.presenceTarget && midway;
+    this.presenceTarget = target;
     // A quiet exit (switching spots, or ducking out of a full-screen video)
-    // skips the goodbye wave and starts sinking right away.
-    if (!visible) this.waveBye = wave && !this.st.peek;
+    // skips the goodbye wave and starts sinking right away. No wave either if
+    // he isn't all the way up yet.
+    if (!visible) this.waveBye = wave && !this.st.peek && !turning;
     if (visible && this.presence > 0.99) this.presence = 0;
+    // Turning around halfway: continue from the height he is at now instead
+    // of jumping to wherever the other animation would be at this point.
+    if (turning) this.presence = this.matchHeight(this.lastEnter ?? 0);
+  }
+
+  /** Finds the point in the current animation whose height is closest to `enter`. */
+  matchHeight(enter) {
+    let best = this.presence, bestGap = Infinity;
+    for (let i = 0; i <= 100; i++) {
+      const presence = i / 100;
+      const gap = Math.abs(this.heightAt(presence) - enter);
+      if (gap < bestGap - 1e-6) { best = presence; bestGap = gap; }
+    }
+    return best;
+  }
+
+  /** Bit's height offset at a point of the arriving or leaving animation (no side effects). */
+  heightAt(presence) {
+    const smoothStep = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+    if (this.presenceTarget === 0) {
+      const q = 1 - presence;
+      const from = this.waveBye ? 0.45 : 0;
+      return q < from ? 0 : -2.4 * smoothStep((q - from) / (1 - from));
+    }
+    const q = presence;
+    if (this.st.peek) return -1.9 * (1 - smoothStep(q));
+    if (q < 0.2) return -2.2 + 1.6 * smoothStep(q / 0.2);
+    if (q < 0.43) return -0.6 + (q < 0.35 ? 0 : 0.1 * smoothStep((q - 0.35) / 0.08));
+    if (q < 0.68) { const k = smoothStep((q - 0.43) / 0.25); return -0.5 * (1 - k) - 0.05 * k; }
+    return 0;
   }
 
   /** Peeking over the bottom edge of a full-screen app. */
@@ -274,6 +308,7 @@ export class Animator {
       }
     }
     this.duckLevel = approach(this.duckLevel, st.peek && st.duck ? 1 : 0, 7, dt);
+    this.lastEnter = enter;
     const sink = -enter + this.duckLevel * 1.1, duck = crouch;
     // The shadow belongs to a Bit standing on the ground: it fades while he is below it.
     p.shadow.material.opacity = clamp(1 + enter / 0.6, 0, 1) * (1 - Math.max(0, hop) * 1.2) * size * this.fade;

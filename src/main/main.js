@@ -52,6 +52,8 @@ let lastCursor = null;
  * that arrives mid-exit cancels the exit.
  */
 function appear({ focus = false } = {}) {
+  // Mid-move, the move itself decides whether he comes back up.
+  if (moving) return;
   clearTimeout(leaveTimer);
   const wasHidden = !win.isVisible() || leaving;
   leaving = false;
@@ -61,7 +63,7 @@ function appear({ focus = false } = {}) {
 }
 
 function vanish() {
-  if (!win.isVisible() || leaving) return;
+  if (!win.isVisible() || leaving || moving) return;
   leaving = true;
   // Ducking out of a full-screen video is not a goodbye either.
   const wave = mode !== 'peek';
@@ -214,15 +216,28 @@ function moveTo(spot) {
     return;
   }
   // Switching spots is not a goodbye: Bit ducks out quietly and climbs back up.
+  // Things can change during the duck (full screen on and off again), so the
+  // landing spot and whether to show him are decided when it ends.
   moving = true;
   send('presence', { visible: false, wave: false });
   setTimeout(() => {
     moving = false;
     if (!win) return;
-    win.setBounds(t);
-    setMode(spot.mode);
-    send('presence', { visible: true });
+    const now = spotFor(lastWindow) || spot;
+    win.setBounds(now.bounds);
+    setMode(now.mode);
+    if (shouldShow()) send('presence', { visible: true });
+    else { win.hide(); updateTray(); }
+    syncVisibility();
   }, QUIET_LEAVE_MS);
+}
+
+/** Whether Bit should be on screen right now (the same rules as syncVisibility, without the delays). */
+function shouldShow() {
+  if (hiddenByUser) return false;
+  if (fullscreen?.active) return setting('peek', true) && Boolean(scheduler.pending || peekOpen || Date.now() < peekUntil);
+  if (autoHide() && !scheduler.pending && !panelOpen) return false;
+  return true;
 }
 
 function glide(target) {

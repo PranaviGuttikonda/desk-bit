@@ -53,6 +53,7 @@ class FullscreenWatcher extends EventEmitter {
     this.busy = false;
     this.blocked = false;
     this.refusals = 0;
+    this.seen = null;
   }
 
   start() {
@@ -106,9 +107,18 @@ class FullscreenWatcher extends EventEmitter {
         this.lastLine = line;
         console.log(`[bit] ${line}`);
       }
+      // macOS's full-screen animation can report on, off, on within a second:
+      // only switch after two checks in a row agree.
       if (full !== this.active) {
-        this.active = full;
-        this.emit('change', full);
+        if (this.seen === full) {
+          this.active = full;
+          this.seen = null;
+          this.emit('change', full);
+        } else {
+          this.seen = full;
+        }
+      } else {
+        this.seen = null;
       }
     });
   }
