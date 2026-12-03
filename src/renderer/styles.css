@@ -197,9 +197,8 @@ li.empty { justify-content: center; padding: 14px; color: var(--muted); backgrou
 body.open .stage { margin-top: -96px; }
 body.side-left .stage { align-self: flex-start; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: var(--fade, 1); }
-/* While Bit comes or goes, cut him off at his feet line so the edge he stands on reads as a ledge. */
-.stage canvas { clip-path: inset(0 0 calc(var(--clip, 0) * 10px) 0); }
-body.peek .stage canvas { clip-path: none; }
+/* While Bit comes or goes, app.js cuts him off along a rocky line at his feet,
+   so the edge he stands on reads as a ledge he climbs over. */
 /* Peeking: a short window on the bottom edge of the screen shows just the top of Bit's head. */
 body.peek .stage { width: 170px; height: 120px; }
 body.peek .stage canvas { top: auto; left: auto; right: 0; width: 170px; height: 96px; }

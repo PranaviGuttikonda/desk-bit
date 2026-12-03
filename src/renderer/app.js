@@ -57,6 +57,32 @@ function setMode(next) {
 new ResizeObserver(resize).observe(renderer.domElement);
 resize();
 
+/**
+ * Given: the canvas size.
+ * Approach: a clip path that keeps everything above a jagged line about 10px
+ * up from the bottom (his feet line). The line is a fixed run of rocky bumps
+ * and dips from a small seeded generator, so it never shimmers.
+ */
+let wasClipping = false;
+let ledgeCache = '';
+function rockyLedge() {
+  const canvas = renderer.domElement;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const key = `${w}x${h}`;
+  if (ledgeCache.startsWith(key)) return ledgeCache.slice(key.length + 1);
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const points = ['0px 0px', `${w}px 0px`];
+  for (let x = w; x > 0; x -= 6 + rand() * 10) {
+    const rock = 10 + (rand() - 0.35) * 9;
+    points.push(`${x.toFixed(1)}px ${(h - rock).toFixed(1)}px`);
+  }
+  points.push(`0px ${(h - 10).toFixed(1)}px`);
+  const path = `polygon(${points.join(', ')})`;
+  ledgeCache = `${key}|${path}`;
+  return path;
+}
+
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -64,7 +90,11 @@ function frame(now) {
   animator.update(now, dt);
   document.documentElement.style.setProperty('--presence', animator.presence.toFixed(3));
   document.documentElement.style.setProperty('--fade', animator.fade.toFixed(3));
-  document.documentElement.style.setProperty('--clip', String(animator.clip));
+  const clipping = animator.clip > 0 && mode !== 'peek';
+  if (clipping !== wasClipping) {
+    renderer.domElement.style.clipPath = clipping ? rockyLedge() : 'none';
+    wasClipping = clipping;
+  }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
