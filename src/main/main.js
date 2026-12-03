@@ -7,7 +7,8 @@ const { FullscreenWatcher, SETTINGS_URL } = require('./fullscreen');
 const PET = { width: 200, height: 250 };
 const PEEK = { width: 170, height: 120 };
 const PEEK_OPEN = { width: 260, height: 250 };
-const PEEK_GRACE = 6000;
+const PEEK_GRACE = 4000;
+const PEEK_AFTER_MOVE = 3000;
 const PANEL = { width: 300, height: 610 };
 // Bit's feet are this far above the bottom of his window.
 const FEET = 14;
@@ -33,10 +34,10 @@ let moving = false;
 let tween = null;
 let perchPausedUntil = 0;
 let lastWindow = null;
-// Full screen: Bit peeks for a few seconds after you enter, then hides until
-// something needs you. `peekUntil` ends that first look early if you move the mouse.
+// Full screen: Bit peeks for a few seconds after you enter and whenever you
+// move the mouse, then hides; a waiting reminder keeps him up. `peekUntil`
+// is when the current look ends.
 let peekUntil = 0;
-let peekShownAt = 0;
 let peekOpen = false;
 let peekTimer = null;
 let lastCursor = null;
@@ -133,12 +134,14 @@ function trackCursor() {
     if (!win || dragTimer) return;
     const c = screen.getCursorScreenPoint();
     const b = win.getBounds();
-    // Moving the mouse during a full-screen app means you're busy: end the first look.
-    const moved = lastCursor && Math.hypot(c.x - lastCursor.x, c.y - lastCursor.y) > 30;
+    // In a full-screen app, moving the mouse brings Bit up to peek (like the
+    // video controls do); he slips away a few seconds after it stops.
+    const moved = lastCursor && Math.hypot(c.x - lastCursor.x, c.y - lastCursor.y) > 8;
     lastCursor = c;
-    if (moved && mode === 'peek' && !scheduler.pending && !peekOpen && Date.now() < peekUntil && Date.now() - peekShownAt > 1500) {
-      peekUntil = 0;
-      syncVisibility();
+    if (moved && fullscreen?.active && setting('peek', true)) {
+      const wasHidden = Date.now() >= peekUntil;
+      peekUntil = Date.now() + PEEK_AFTER_MOVE;
+      if (wasHidden) syncVisibility();
     }
     const left = panelOpen && store.get('panelSide') === 'left';
     const centerX = mode === 'peek' ? b.x + b.width - PEEK.width / 2 : left ? b.x + PET.width / 2 : b.x + b.width - PET.width / 2;
@@ -242,14 +245,14 @@ function syncVisibility() {
   clearTimeout(hideTimer);
   if (!win) return;
   // A full-screen app (video, slides, game). With peeking off Bit waits it
-  // out. With it on, he peeks for a few seconds, then only comes back up
-  // when a reminder or break is waiting. The Mac notification goes through
-  // either way.
+  // out. With it on, he peeks while you move the mouse (and for a moment
+  // after you enter), and stays up while a reminder or break is waiting.
+  // The Mac notification goes through either way.
   if (fullscreen?.active) {
     clearTimeout(peekTimer);
     const wanted = setting('peek', true) && (scheduler.pending || peekOpen || Date.now() < peekUntil);
     if (wanted) {
-      if (!win.isVisible() || leaving) { appear(); peekShownAt = Date.now(); }
+      if (!win.isVisible() || leaving) appear();
       if (!scheduler.pending && !peekOpen) peekTimer = setTimeout(syncVisibility, Math.max(0, peekUntil - Date.now()) + 50);
     } else {
       vanish();

@@ -13,7 +13,7 @@ A tiny 3D robot that lives on your Mac desktop. Bit floats in the corner of your
 - **Breaks.** Optional water (every 90 minutes) and stretch (every hour) nudges.
 - **Focus.** A 25-minute focus timer shown on Bit's face, with a small celebration at the end.
 - **Sits where you work.** Bit perches on the top edge of the window you are using and hops over when you switch windows. Drag him somewhere else and that becomes his corner for a while.
-- **Quiet during full screen.** When a video, slides or a game goes full screen, Bit peeks over the bottom edge for a few seconds and then hides (sooner if you move the mouse). When a reminder comes in, he peeks back up with a white dot by his head; click him to read the whole message. Turn peeking off and he stays hidden, with only the Mac notification. Coding apps such as VS Code and Terminal don't count as full screen (the list is `WORK_APPS` in `src/main/fullscreen.js`).
+- **Quiet during full screen.** When a video, slides or a game goes full screen, Bit peeks over the bottom edge for a moment and then hides; moving the mouse brings him back up to peek, like the video controls. When a reminder comes in, he peeks back up with a white dot by his head; click him to read the whole message. Turn peeking off and he stays hidden, with only the Mac notification. Coding apps such as VS Code and Terminal don't count as full screen (the list is `WORK_APPS` in `src/main/fullscreen.js`).
 - **Moves like a character.** Leaving, he waves bye and hops out of view; arriving, he peeks up, looks around and hops in. Turn on "Hide until something is due" and it only pops up when it has something to tell you.
 - **Menu bar.** Next reminder at a glance, quick actions, and an "Open at login" toggle.
 
