@@ -1,8 +1,8 @@
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, screen, nativeImage, shell } = require('electron');
 const path = require('path');
 const { Store } = require('./store');
 const { Scheduler } = require('./scheduler');
-const { FullscreenWatcher } = require('./fullscreen');
+const { FullscreenWatcher, SETTINGS_URL } = require('./fullscreen');
 
 const PET = { width: 200, height: 250 };
 const PANEL = { width: 320, height: 640 };
@@ -158,6 +158,7 @@ function updateTray() {
     { label: focusing ? 'Stop focus' : 'Start 25-min focus', click: () => scheduler.toggleFocus() },
     { type: 'separator' },
     { label: visible ? 'Hide Bit' : 'Show Bit', click: () => { hiddenByUser = win.isVisible(); if (hiddenByUser) win.hide(); else win.show(); updateTray(); } },
+    ...(fullscreen?.blocked ? [{ label: 'Allow hiding during full-screen apps…', click: () => shell.openExternal(SETTINGS_URL) }] : []),
     { label: 'Hide until something is due', type: 'checkbox', checked: autoHide(), click: (item) => scheduler.setSetting('autoHide', item.checked) },
     { label: 'Open at login', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }) },
     { type: 'separator' },
@@ -219,8 +220,12 @@ app.whenReady().then(() => {
   setInterval(updateTray, 60 * 1000);
   trackCursor();
   scheduler.start();
-  fullscreen = new FullscreenWatcher(process.pid);
+  fullscreen = new FullscreenWatcher();
   fullscreen.on('change', () => { syncVisibility(); updateTray(); });
+  fullscreen.on('blocked', () => {
+    updateTray();
+    notify('To hide during full-screen videos, give Accessibility access in System Settings. The menu bar icon has a shortcut.');
+  });
   fullscreen.start();
 });
 

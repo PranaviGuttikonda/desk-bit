@@ -27,6 +27,8 @@ npm start
 
 Bit appears in the bottom-right corner of your screen.
 
+To let Bit hide while a full-screen app is in front, macOS needs to allow it to read window states: **System Settings > Privacy & Security > Accessibility**, then turn on the app you started Bit from (Terminal, VS Code, or Bit itself once built). The menu bar icon links straight there.
+
 - Drag Bit to move it. It remembers where you leave it.
 - Click Bit (or the **+** button) to open the panel and add reminders.
 - Use the menu bar icon to hide Bit, start a focus session or quit.
