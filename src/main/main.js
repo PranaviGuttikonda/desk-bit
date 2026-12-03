@@ -27,6 +27,7 @@ let hiddenByUser = false;
 let leaving = false;
 let leaveTimer = null;
 const LEAVE_MS = 1000;
+const QUIET_LEAVE_MS = 520;
 // Where Bit is: 'home' (his corner), 'perch' (on the front window) or 'peek'
 // (peeking over the bottom edge of a full-screen app).
 let mode = 'home';
@@ -61,12 +62,14 @@ function appear({ focus = false } = {}) {
 function vanish() {
   if (!win.isVisible() || leaving) return;
   leaving = true;
-  send('presence', { visible: false });
+  // Ducking out of a full-screen video is not a goodbye either.
+  const wave = mode !== 'peek';
+  send('presence', { visible: false, wave });
   leaveTimer = setTimeout(() => {
     leaving = false;
     win.hide();
     updateTray();
-  }, LEAVE_MS);
+  }, wave ? LEAVE_MS : QUIET_LEAVE_MS);
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -209,15 +212,16 @@ function moveTo(spot) {
     glide(t);
     return;
   }
+  // Switching spots is not a goodbye: Bit ducks out quietly and climbs back up.
   moving = true;
-  send('presence', { visible: false });
+  send('presence', { visible: false, wave: false });
   setTimeout(() => {
     moving = false;
     if (!win) return;
     win.setBounds(t);
     setMode(spot.mode);
     send('presence', { visible: true });
-  }, LEAVE_MS);
+  }, QUIET_LEAVE_MS);
 }
 
 function glide(target) {

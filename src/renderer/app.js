@@ -166,7 +166,7 @@ api.onCursor(({ dx, dy }) => {
 api.onMode(setMode);
 api.onOpenPanel(() => setPanel(true));
 api.onPanelSide((side) => document.body.classList.toggle('side-left', side === 'left'));
-api.onPresence(({ visible }) => animator.setPresence(visible));
+api.onPresence(({ visible, wave }) => animator.setPresence(visible, { wave: wave !== false }));
 api.getState().then((s) => { applyState(s); if (s.mode) setMode(s.mode); });
 setInterval(() => behavior.tick(moodFor(state)), 250);
 
