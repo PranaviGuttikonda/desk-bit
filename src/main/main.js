@@ -11,7 +11,7 @@ const PEEK_GRACE = 4000;
 const PEEK_AFTER_MOVE = 3000;
 const PANEL = { width: 300, height: 610 };
 // Bit's feet are this far above the bottom of his window.
-const FEET = 14;
+const FEET = 10;
 const SELF = ['Electron', 'Bit'];
 const ASSETS = path.join(__dirname, '../../assets');
 
@@ -81,7 +81,8 @@ function startBounds() {
   const { workArea } = screen.getPrimaryDisplay();
   const saved = store.get('corner');
   const right = saved ? saved.right : workArea.x + workArea.width - 16;
-  const bottom = saved ? saved.bottom : workArea.y + workArea.height - 8;
+  // His feet stand right on the bottom of the usable screen (the top of the Dock).
+  const bottom = saved ? saved.bottom : workArea.y + workArea.height + FEET;
   return { x: right - PET.width, y: bottom - PET.height, ...PET };
 }
 

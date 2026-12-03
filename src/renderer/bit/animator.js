@@ -22,6 +22,7 @@ export class Animator {
     this.presence = 1;
     this.presenceTarget = 1;
     this.fade = 1;
+    this.clip = 0;
     this.duckLevel = 0;
     this.st = {
       mood: 'idle', baseMood: 'idle', happyUntil: 0,
@@ -74,10 +75,10 @@ export class Animator {
 
   /**
    * Given: whether Bit should be on screen.
-   * Approach: animate `presence` between 0 and 1 over a second. Leaving: Bit
-   * waves bye, crouches, then hops up and shrinks away (or, peeking, drops
-   * behind the screen's edge). Arriving: he pops in with a soft bounce (or,
-   * peeking, rises over the edge).
+   * Approach: animate `presence` between 0 and 1. Arriving: Bit eases up
+   * from behind his ledge until his eyes clear it, looks around, then comes
+   * the rest of the way up and settles. Leaving: he waves bye and sinks back
+   * down behind it.
    */
   setPresence(visible) {
     this.presenceTarget = visible ? 1 : 0;
@@ -193,17 +194,19 @@ export class Animator {
       else hopSquash = Math.sin(((g - 0.85) / 0.15) * Math.PI) * 0.08;
     }
 
-    // Arriving and leaving (see setPresence). Peeking from a full-screen app,
-    // the bottom of the window is the screen's edge, so Bit rises over it and
-    // drops behind it. Anywhere else that edge is just air, so he pops in and
-    // shrinks away instead of sliding through an invisible line.
-    this.presence = this.presenceTarget ? Math.min(1, this.presence + dt) : Math.max(0, this.presence - dt);
-    let enter = 0, crouch = 0, size = 1;
+    // Arriving and leaving (see setPresence). Bit comes up from behind the
+    // surface he stands on (the top edge of a window, the bottom of the
+    // screen) and goes back down behind it. While he moves, the page clips
+    // him at his feet line (`clip`), so that edge reads as a real ledge.
+    const arriving = this.presenceTarget === 1;
+    this.presence = arriving ? Math.min(1, this.presence + dt / 1.3) : Math.max(0, this.presence - dt);
+    let enter = 0, crouch = 0;
+    const size = 1;
     this.fade = 1;
-    const backOut = (x, c) => 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2;
+    this.clip = !reduce && this.presence < 1 ? 1 : 0;
     if (reduce) {
       this.fade = this.presence;
-    } else if (this.presenceTarget === 0 && this.presence < 1) {
+    } else if (!arriving && this.presence < 1) {
       const q = 1 - this.presence;
       if (q < 0.45) {
         // Wave bye with the arm nearest to you, out to the side and a little
@@ -212,30 +215,33 @@ export class Animator {
         p.shoulderL.rotation.x = -0.55 * up;
         p.shoulderL.rotation.z = -0.28 - up * (1.3 + Math.sin(q * 42) * 0.4);
         st.face = 'happy';
-      } else if (q < 0.6) {
-        crouch = Math.sin(((q - 0.45) / 0.15) * Math.PI) * 0.14;
       } else {
-        const r = (q - 0.6) / 0.4;
-        if (st.peek) {
-          enter = Math.sin(Math.min(r / 0.3, 1) * Math.PI / 2) * 0.3 * (1 - r) - r * r * 3.4;
-        } else {
-          // A little hop up while shrinking and fading to nothing.
-          enter = Math.sin(r * Math.PI * 0.6) * 0.35;
-          size = 1 - smooth(r);
-          this.fade = 1 - smooth((r - 0.2) / 0.8);
-        }
+        // Then sink smoothly back down behind the edge.
+        const r = (q - 0.45) / 0.55;
+        enter = -2.4 * r * r * (3 - 2 * r);
       }
-    } else if (this.presenceTarget === 1 && this.presence < 1) {
+    } else if (arriving && this.presence < 1) {
+      const q = this.presence;
+      const PEEK_AT = -0.8;
       if (st.peek) {
-        // Rise over the screen's edge, overshoot a touch and settle.
-        const q = Math.min(1, this.presence / 0.8);
-        enter = -1.9 * (1 - backOut(q, 1.3));
+        // Full screen: just rise over the screen's edge.
+        const k = smooth(Math.min(1, q / 0.7));
+        enter = -1.9 * (1 - k);
+      } else if (q < 0.35) {
+        // Peek: ease up until his eyes clear the edge.
+        const k = 1 - (1 - q / 0.35) ** 3;
+        enter = -2.4 + (2.4 + PEEK_AT) * k;
+      } else if (q < 0.6) {
+        // Look around, curious, before coming up.
+        const k = (q - 0.35) / 0.25;
+        enter = PEEK_AT + Math.sin(k * Math.PI) * 0.04;
+        st.eyeX = Math.sin(k * Math.PI * 2) * 0.7;
+        st.face = 'curious';
       } else {
-        // Pop in: grow from small with a soft bounce, fading in and dropping a hair from above.
-        const q = Math.min(1, this.presence / 0.7);
-        size = Math.max(0.001, 0.35 + 0.65 * backOut(q, 1.8));
-        enter = 0.25 * (1 - smooth(q));
-        this.fade = smooth(Math.min(1, q * 2.5));
+        // Then come all the way up and settle, with a whisper of overshoot.
+        const k = (q - 0.6) / 0.4;
+        const c = 1.1;
+        enter = PEEK_AT * (1 - (1 + (c + 1) * (k - 1) ** 3 + c * (k - 1) ** 2));
       }
     }
     this.duckLevel = approach(this.duckLevel, st.peek && st.duck ? 1 : 0, 7, dt);

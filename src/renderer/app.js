@@ -63,6 +63,7 @@ function frame(now) {
   animator.update(now, dt);
   document.documentElement.style.setProperty('--presence', animator.presence.toFixed(3));
   document.documentElement.style.setProperty('--fade', animator.fade.toFixed(3));
+  document.documentElement.style.setProperty('--clip', String(animator.clip));
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
