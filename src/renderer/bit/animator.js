@@ -1,0 +1,129 @@
+import { drawFace } from './face.js';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+const approach = (from, to, rate, dt) => from + (to - from) * Math.min(1, dt * rate);
+const CONFETTI_COLORS = ['#7CE0A3', '#8DB8F0', '#FFB547', '#F3F5F8'];
+
+/**
+ * Moves Bit every frame.
+ *
+ * Given: the parts from createBit().
+ * Approach: keep a small state object (mood, cursor direction, current
+ * notification) and ease every joint toward a target pose each frame.
+ * A notification is a timeline in seconds: 0 to 1.1 the ears twitch and
+ * dots load, from 0.35 Bit leans in, from 1.2 it does the gesture for that
+ * kind, and around 4.6 it eases back.
+ */
+export class Animator {
+  constructor(parts, { reduceMotion = false } = {}) {
+    this.p = parts;
+    this.reduce = reduceMotion;
+    this.st = {
+      mood: 'idle', baseMood: 'idle', happyUntil: 0,
+      notice: null, noticeStart: 0, noticeUntil: 0, confetti: [],
+      lookX: 0, lookY: 0, eyeX: 0, eyeY: 0,
+      blink: 0, blinkStart: 0, nextBlink: 0, focusUntil: 0,
+    };
+  }
+
+  /** Points Bit's eyes and head toward a direction, each axis in -1..1. */
+  look(x, y) {
+    this.st.lookX = clamp(x, -1, 1);
+    this.st.lookY = clamp(y, -1, 1);
+  }
+
+  setBaseMood(mood) {
+    this.st.baseMood = mood;
+  }
+
+  setFocusUntil(ms) {
+    this.st.focusUntil = ms;
+  }
+
+  cheer(ms = 1800) {
+    this.st.happyUntil = performance.now() + ms;
+  }
+
+  notify(kind) {
+    const now = performance.now();
+    Object.assign(this.st, { notice: kind, noticeStart: now, noticeUntil: now + 4800 });
+    this.st.confetti = Array.from({ length: 26 }, () => ({
+      x: Math.random() * 512,
+      speed: 110 + Math.random() * 160,
+      phase: Math.random() * 334,
+      size: 12 + Math.random() * 10,
+      color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+    }));
+  }
+
+  update(now, dt) {
+    const { p, st, reduce } = this;
+    const n = st.notice && now < st.noticeUntil ? (now - st.noticeStart) / 1000 : -1;
+    const env = (a, b, f) => (n < 0 ? 0 : smooth((n - a) / f) * (1 - smooth((n - (b - f)) / f)));
+    const kind = n >= 0 ? st.notice : null;
+    const t = now / 1000;
+    st.mood = now < st.happyUntil ? 'happy' : st.baseMood;
+
+    const follow = st.mood === 'sleepy' ? 0 : n >= 0 ? 0.25 : 1;
+    st.eyeX = approach(st.eyeX, st.lookX * follow, 8, dt);
+    st.eyeY = approach(st.eyeY, st.lookY * follow, 8, dt);
+
+    const lean = env(0.35, 4.6, 0.5);
+    const act = env(1.2, 4.2, 0.35);
+    p.bot.rotation.x = approach(p.bot.rotation.x, lean * 0.11, 6, dt);
+    p.bot.position.z = approach(p.bot.position.z, lean * 0.28, 6, dt);
+
+    const twitch = reduce ? 0 : Math.sin(now / 38) * 0.4 * env(0, 1.25, 0.2);
+    p.earL.rotation.x = twitch;
+    p.earR.rotation.x = -twitch;
+    p.cups[0].rotation.x = twitch * 0.5;
+    p.cups[1].rotation.x = -twitch * 0.5;
+
+    // Head
+    const tilt = st.mood === 'sleepy' ? 0.22 : st.mood === 'focus' ? 0.14 : 0.08;
+    let headX = tilt + st.eyeY * 0.16;
+    let headZ = 0;
+    if (n >= 0) {
+      headX = kind === 'stretch' ? 0.02 - 0.12 * act : 0.02;
+      if (kind === 'reminder' || kind === 'water') headZ = -0.08 * act;
+      if (kind === 'focusdone' && !reduce) headZ = Math.sin(t * 9) * 0.09 * act;
+    }
+    const wiggle = st.mood === 'alert' && n < 0 && !reduce ? Math.sin(now / 45) * 0.07 * Math.max(0, Math.sin(now / 450)) ** 6 : 0;
+    p.head.rotation.y = approach(p.head.rotation.y, st.eyeX * 0.35, 5, dt);
+    p.head.rotation.x = approach(p.head.rotation.x, headX, 5, dt);
+    p.head.rotation.z = approach(p.head.rotation.z, (st.mood === 'alert' && n < 0 ? -0.1 : 0) + headZ + wiggle, 12, dt);
+
+    // Breathing
+    const breath = reduce ? 0 : Math.sin(t * (st.mood === 'sleepy' ? 1.1 : 2.1));
+    p.torso.scale.set(1 + breath * 0.008, 1 + breath * 0.018, 1 + breath * 0.008);
+    p.neck.position.y = 0.92 + breath * 0.018;
+
+    // Arms: x swings forward and up, z swings out to the side.
+    const sway = reduce ? 0 : Math.sin(t * 9);
+    let lx = 0, lz = -0.28, rx = 0, rz = 0.28;
+    if (kind === 'reminder' || kind === 'water') {
+      rx = -2.45 * act + (reduce ? 0 : Math.sin(now / 90) * 0.14 * act);
+      rz = 0.28 * (1 - act) - 0.4 * act;
+    }
+    if (kind === 'stretch') { lz = -0.28 - 2.6 * act; rz = 0.28 + 2.6 * act; }
+    if (kind === 'focusdone') { lz = -0.28 - (0.55 + 0.4 * sway) * act; rz = 0.28 + (0.55 - 0.4 * sway) * act; }
+    p.shoulderL.rotation.x = approach(p.shoulderL.rotation.x, lx, 10, dt);
+    p.shoulderL.rotation.z = approach(p.shoulderL.rotation.z, lz, 10, dt);
+    p.shoulderR.rotation.x = approach(p.shoulderR.rotation.x, rx, 10, dt);
+    p.shoulderR.rotation.z = approach(p.shoulderR.rotation.z, rz, 10, dt);
+
+    const shimmy = kind === 'focusdone' ? sway * act : 0;
+    p.squash.rotation.z = shimmy * 0.05;
+    p.squash.position.x = shimmy * 0.05;
+    const reach = kind === 'stretch' ? 0.06 * act : 0;
+    p.squash.scale.set(1 - reach * 0.4, 1 + reach, 1 - reach * 0.4);
+
+    // Random blinks
+    if (now > st.nextBlink) { st.blinkStart = now; st.nextBlink = now + 1800 + Math.random() * 3600; }
+    const b = (now - st.blinkStart) / 140;
+    st.blink = b >= 0 && b < 2 ? (b < 1 ? b : 2 - b) : 0;
+
+    drawFace(p.face, st, now, n);
+  }
+}

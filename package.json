@@ -1,0 +1,39 @@
+{
+  "name": "desk-bit",
+  "version": "0.1.0",
+  "description": "A tiny 3D robot that lives on your Mac desktop and gives you reminders, break nudges and focus sessions.",
+  "main": "src/main/main.js",
+  "author": "Pranavi Guttikonda",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.pranaviguttikonda.deskbit",
+    "productName": "Bit",
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "node_modules/three/build/three.module.js",
+      "node_modules/three/build/three.core.js",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "assets/icon.png",
+      "target": [
+        "dmg"
+      ]
+    }
+  }
+}

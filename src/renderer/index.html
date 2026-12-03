@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <title>Bit</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app">
+    <section class="panel hit" id="panel" aria-label="Bit's reminders">
+      <header class="row spread">
+        <h1>Bit</h1>
+        <button type="button" id="closePanel">Done</button>
+      </header>
+
+      <form id="addForm" class="stack">
+        <h2>Add a reminder</h2>
+        <label for="rText">What</label>
+        <input id="rText" maxlength="120" placeholder="Submit Lab 7" required>
+        <div class="two">
+          <div>
+            <label for="rWhen">When</label>
+            <input id="rWhen" type="datetime-local" required>
+          </div>
+          <div>
+            <label for="rRepeat">Repeat</label>
+            <select id="rRepeat">
+              <option value="once">Once</option>
+              <option value="daily">Every day</option>
+              <option value="weekdays">Weekdays</option>
+            </select>
+          </div>
+        </div>
+        <button class="primary" type="submit">Add reminder</button>
+      </form>
+
+      <div class="stack">
+        <h2>Coming up</h2>
+        <ul id="list"></ul>
+      </div>
+
+      <div class="stack">
+        <h2>Focus</h2>
+        <div class="row">
+          <button type="button" id="focusBtn">Start 25-min focus</button>
+          <span class="muted" id="focusStatus"></span>
+        </div>
+      </div>
+
+      <div class="stack">
+        <h2>Settings</h2>
+        <label class="check"><input type="checkbox" id="sWater"> Drink water every 90 min</label>
+        <label class="check"><input type="checkbox" id="sStretch"> Stretch every hour</label>
+        <label class="check"><input type="checkbox" id="sHeadphones"> Headphones on</label>
+      </div>
+    </section>
+
+    <section class="stage" id="stage">
+      <div class="bubble hit" id="bubble" role="status" aria-live="polite">
+        <small id="bubbleKind"></small>
+        <b id="bubbleText"></b>
+        <div class="row">
+          <button class="primary" type="button" id="bubbleDone">Done</button>
+          <button type="button" id="bubbleSnooze">Snooze 10 min</button>
+        </div>
+      </div>
+      <button class="fab hit" type="button" id="fab" aria-label="Open reminders">+</button>
+    </section>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,139 @@
+:root {
+  color-scheme: light dark;
+  --ink: #1b1f24;
+  --muted: #566170;
+  --card: #ffffff;
+  --field: #f2f4f7;
+  --line: #d9dee5;
+  --accent: #2f5e9e;
+  --on-accent: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e8ebef;
+    --muted: #a2abb6;
+    --card: #1e2125;
+    --field: #15171a;
+    --line: #33383f;
+    --accent: #8db8f0;
+    --on-accent: #0f1114;
+  }
+}
+
+* { box-sizing: border-box; min-width: 0; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  color: var(--ink);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  user-select: none;
+}
+
+.app { height: 100%; display: flex; flex-direction: column; }
+
+/* Panel: hidden until opened; the window grows upward to make room. */
+.panel {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  margin: 8px 8px 0;
+  padding: 14px;
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  user-select: text;
+}
+body.open .panel { display: flex; }
+
+h1 { margin: 0; font-size: 20px; font-weight: 800; }
+h2 { margin: 0; font-size: 12px; font-weight: 700; color: var(--muted); }
+.stack { display: flex; flex-direction: column; gap: 6px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.spread { justify-content: space-between; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.muted { color: var(--muted); font-size: 12px; }
+
+label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); }
+label.check { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 13px; font-weight: 500; }
+
+input, select {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+}
+input[type="checkbox"] { width: 16px; min-height: 16px; height: 16px; }
+
+button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--field); }
+li .text { flex: 1; overflow-wrap: anywhere; }
+li .when { font-size: 12px; color: var(--muted); white-space: nowrap; }
+li button { width: 26px; min-height: 26px; padding: 0; }
+li.empty { color: var(--muted); font-size: 13px; }
+
+/* Stage: Bit lives here, at the bottom of the window. */
+.stage { position: relative; flex: none; height: 400px; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+body.grab .stage canvas { cursor: grab; }
+
+.bubble {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  right: 12px;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--card);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+.bubble.on { display: flex; }
+.bubble small { font-size: 11px; font-weight: 700; color: var(--muted); }
+.bubble b { font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+
+.fab {
+  position: absolute;
+  right: 18px;
+  bottom: 22px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 18px;
+  font-size: 18px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+body.near .fab, body.open .fab, .fab:focus-visible { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fab { transition: none; }
+}
