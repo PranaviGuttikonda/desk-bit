@@ -27,7 +27,8 @@ let hiddenByUser = false;
 let leaving = false;
 let leaveTimer = null;
 const LEAVE_MS = 1000;
-const QUIET_LEAVE_MS = 520;
+const QUIET_LEAVE_MS = 850;
+const PEEK_LEAVE_MS = 850;
 // Where Bit is: 'home' (his corner), 'perch' (on the front window) or 'peek'
 // (peeking over the bottom edge of a full-screen app).
 let mode = 'home';
@@ -69,7 +70,7 @@ function vanish() {
     leaving = false;
     win.hide();
     updateTray();
-  }, wave ? LEAVE_MS : QUIET_LEAVE_MS);
+  }, wave ? LEAVE_MS : mode === 'peek' ? PEEK_LEAVE_MS : QUIET_LEAVE_MS);
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

@@ -203,8 +203,8 @@ export class Animator {
     // screen) and goes back down behind it. While he moves, the page clips
     // him at his feet line (`clip`), so that edge reads as a real ledge.
     const arriving = this.presenceTarget === 1;
-    const leaveTime = this.waveBye ? 1 : st.peek ? 0.8 : 0.5;
-    this.presence = arriving ? Math.min(1, this.presence + dt / (st.peek ? 1.1 : 2)) : Math.max(0, this.presence - dt / leaveTime);
+    const leaveTime = this.waveBye ? 1 : 0.8;
+    this.presence = arriving ? Math.min(1, this.presence + dt / (st.peek ? 1.1 : 3.2)) : Math.max(0, this.presence - dt / leaveTime);
     let enter = 0, crouch = 0;
     const size = 1;
     this.fade = 1;
@@ -232,26 +232,35 @@ export class Animator {
         // Full screen: rise calmly over the screen's edge.
         enter = -1.9 * (1 - smooth(q));
       } else {
-        // Climb up over the ledge: his head peeks over, he glances around,
-        // grabs the edge, then pulls himself up in one steady motion.
+        // Climb up over the ledge, slowly and cutely: his head peeks over,
+        // he looks around, grabs the edge, pulls himself up, does a tiny
+        // step-hop onto it and lands happy.
         const span = (a, b) => clamp((q - a) / (b - a), 0, 1);
         const PEEK_AT = -0.6;
         let grip = 0;
         st.face = null;
-        if (q < 0.25) {
-          enter = -2.2 + (2.2 + PEEK_AT) * smooth(span(0, 0.25));
-        } else if (q < 0.42) {
+        if (q < 0.2) {
+          enter = -2.2 + (2.2 + PEEK_AT) * smooth(span(0, 0.2));
+        } else if (q < 0.35) {
           enter = PEEK_AT;
-          st.eyeX = Math.sin(span(0.25, 0.42) * Math.PI * 2) * 0.6;
-        } else if (q < 0.5) {
-          grip = smooth(span(0.42, 0.5));
-          enter = PEEK_AT + 0.06 * grip;
-        } else if (q < 0.92) {
-          const k = span(0.5, 0.92);
-          enter = (PEEK_AT + 0.06) * (1 - smooth(k));
-          grip = 1 - smooth(span(0.8, 0.92));
+          st.eyeX = Math.sin(span(0.2, 0.35) * Math.PI * 2) * 0.7;
+          st.face = 'curious';
+        } else if (q < 0.43) {
+          grip = smooth(span(0.35, 0.43));
+          enter = PEEK_AT + 0.1 * grip;
+        } else if (q < 0.68) {
+          const k = smooth(span(0.43, 0.68));
+          enter = (PEEK_AT + 0.1) * (1 - k) - 0.05 * k;
+          grip = 1;
+          crouch = -0.04 * Math.sin(k * Math.PI);
+        } else if (q < 0.84) {
+          // Tiny step-hop onto the edge, barely off the ground.
+          const k = span(0.68, 0.84);
+          enter = -0.05 * (1 - k) + Math.sin(k * Math.PI) * 0.1;
+          grip = 1 - smooth(k);
         } else {
-          crouch = Math.sin(span(0.92, 1) * Math.PI) * 0.05;
+          crouch = Math.sin(span(0.84, 1) * Math.PI) * 0.1;
+          st.face = 'happy';
         }
         // Gripping: arms out to the sides, past the edges of his head, hands
         // resting on the ledge.
