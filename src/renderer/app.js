@@ -107,7 +107,6 @@ function applyState(s) {
   document.body.classList.toggle('has-alert', Boolean(s.pending));
   if (!s.pending) setPeekOpen(false);
   if (s.pending) {
-    $('peekTag').textContent = `${KIND_LABEL[s.pending.kind] || 'Bit'} · click me`;
     $('bubbleKind').textContent = KIND_LABEL[s.pending.kind] || 'Bit';
     $('bubbleText').textContent = s.pending.text;
     $('bubbleSnooze').hidden = s.pending.kind === 'focusdone';

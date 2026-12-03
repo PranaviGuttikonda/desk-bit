@@ -188,7 +188,8 @@ export function drawFace(face, st, now, n) {
   } else {
     const h = 92 * (1 - st.blink * 0.85);
     for (const x of [lx, rx]) { roundRect(cx, x, my - h / 2, EYE_W, h, Math.min(24, h / 2)); cx.fill(); }
-    if (st.mood === 'alert') {
+    // While peeking, the white dot beside his head is the only signal.
+    if (st.mood === 'alert' && !st.peek) {
       cx.globalAlpha = 0.6 + 0.4 * Math.sin(now / 160);
       cx.fillStyle = '#FFB547';
       roundRect(cx, W - 66, 34, 18, 62, 9); cx.fill();

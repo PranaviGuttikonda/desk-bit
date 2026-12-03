@@ -204,26 +204,24 @@ body.peek .fab, body.peek .bubble { display: none; }
 body.peek.expanded .stage { width: 260px; height: 250px; }
 body.peek.expanded .bubble.on { display: flex; top: auto; bottom: 98px; left: 8px; right: 8px; }
 
-/* With a reminder waiting, a small tag rides above his head instead of the whole message. */
+/* With a reminder waiting, a white dot pulses by his head instead of the whole message. */
 .peek-tag { display: none; }
 body.peek.has-alert:not(.expanded) .peek-tag {
   position: absolute;
-  top: 0;
-  right: 85px;
-  transform: translateX(50%);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px 3px 8px;
-  border-radius: 999px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow);
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
+  top: 40px;
+  right: 30px;
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18), 0 1px 4px rgba(0, 0, 0, 0.4);
+  animation: ping 1.6s ease-in-out infinite;
 }
-body.peek.has-alert:not(.expanded) .peek-tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #ffb547; }
+@keyframes ping {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18), 0 1px 4px rgba(0, 0, 0, 0.4); }
+  50% { transform: scale(1.15); box-shadow: 0 0 0 7px rgba(255, 255, 255, 0), 0 1px 4px rgba(0, 0, 0, 0.4); }
+}
 body.grab .stage canvas { cursor: grab; }
 body.open .bubble { display: none; }
 
@@ -269,5 +267,6 @@ body.open .fab { opacity: 0; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .fab, .switch input, .switch input::before { transition: none; }
+  body.peek.has-alert .peek-tag { animation: none; }
   body.open .panel { animation: none; }
 }
