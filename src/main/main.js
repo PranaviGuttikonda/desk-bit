@@ -2,6 +2,7 @@ const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, screen, nativeIma
 const path = require('path');
 const { Store } = require('./store');
 const { Scheduler } = require('./scheduler');
+const { FullscreenWatcher } = require('./fullscreen');
 
 const PET = { width: 200, height: 250 };
 const PANEL = { width: 320, height: 640 };
@@ -14,6 +15,8 @@ let scheduler = null;
 let dragTimer = null;
 let panelOpen = false;
 let hideTimer = null;
+let fullscreen = null;
+let hiddenByUser = false;
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -62,7 +65,7 @@ function createWindow() {
   // this off while the pointer is over Bit or one of its controls.
   win.setIgnoreMouseEvents(true, { forward: true });
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
-  win.once('ready-to-show', () => { if (!autoHide()) win.showInactive(); });
+  win.once('ready-to-show', () => { if (!autoHide() && !fullscreen?.active) win.showInactive(); });
   win.on('closed', () => { win = null; });
 }
 
@@ -94,7 +97,17 @@ const autoHide = () => Boolean(store.get('settings').autoHide);
  */
 function syncVisibility() {
   clearTimeout(hideTimer);
-  if (!win || !autoHide()) return;
+  if (!win) return;
+  // A full-screen app (video, slides, game) always wins: Bit waits it out
+  // and the Mac notification still goes through.
+  if (fullscreen?.active) {
+    if (win.isVisible()) win.hide();
+    return;
+  }
+  if (!autoHide()) {
+    if (!win.isVisible() && !hiddenByUser) win.showInactive();
+    return;
+  }
   if (scheduler.pending) {
     if (!win.isVisible()) win.showInactive();
     return;
@@ -144,7 +157,7 @@ function updateTray() {
     { label: 'Add reminder…', click: () => { win.show(); send('open-panel'); } },
     { label: focusing ? 'Stop focus' : 'Start 25-min focus', click: () => scheduler.toggleFocus() },
     { type: 'separator' },
-    { label: visible ? 'Hide Bit' : 'Show Bit', click: () => { if (win.isVisible()) win.hide(); else win.show(); updateTray(); } },
+    { label: visible ? 'Hide Bit' : 'Show Bit', click: () => { hiddenByUser = win.isVisible(); if (hiddenByUser) win.hide(); else win.show(); updateTray(); } },
     { label: 'Hide until something is due', type: 'checkbox', checked: autoHide(), click: (item) => scheduler.setSetting('autoHide', item.checked) },
     { label: 'Open at login', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }) },
     { type: 'separator' },
@@ -206,8 +219,11 @@ app.whenReady().then(() => {
   setInterval(updateTray, 60 * 1000);
   trackCursor();
   scheduler.start();
+  fullscreen = new FullscreenWatcher(process.pid);
+  fullscreen.on('change', () => { syncVisibility(); updateTray(); });
+  fullscreen.start();
 });
 
-app.on('second-instance', () => { win?.show(); syncVisibility(); });
-app.on('before-quit', () => { scheduler?.stop(); store?.flush(); });
+app.on('second-instance', () => { hiddenByUser = false; win?.show(); syncVisibility(); });
+app.on('before-quit', () => { scheduler?.stop(); fullscreen?.stop(); store?.flush(); });
 app.on('window-all-closed', () => app.quit());
