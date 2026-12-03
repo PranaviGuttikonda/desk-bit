@@ -22,6 +22,7 @@ export class Animator {
     this.presence = 1;
     this.presenceTarget = 1;
     this.fade = 1;
+    this.duckLevel = 0;
     this.st = {
       mood: 'idle', baseMood: 'idle', happyUntil: 0,
       notice: null, noticeStart: 0, noticeUntil: 0, confetti: [],
@@ -82,9 +83,15 @@ export class Animator {
     if (visible && this.presence > 0.99) this.presence = 0;
   }
 
-  /** Upside down while hanging from the top of the screen: the face is drawn flipped back. */
-  setFlipped(flipped) {
-    this.st.flip = flipped;
+  /** Peeking over the bottom edge of a full-screen app. */
+  setPeek(peek) {
+    this.st.peek = peek;
+    if (!peek) this.st.duck = false;
+  }
+
+  /** While peeking, sink out of sight (cursor nearby) or come back up. */
+  setDuck(duck) {
+    this.st.duck = duck;
   }
 
   notify(kind) {
@@ -119,7 +126,7 @@ export class Animator {
     st.eyeX = approach(st.eyeX, gazing ? st.gazeX : st.lookX * follow, gazing ? 6 : 8, dt);
     st.eyeY = approach(st.eyeY, gazing ? st.gazeY : st.lookY * follow, gazing ? 6 : 8, dt);
 
-    const lean = env(0.35, 4.6, 0.5);
+    const lean = st.peek ? 0 : env(0.35, 4.6, 0.5);
     const act = env(1.2, 4.2, 0.35);
     p.bot.rotation.x = approach(p.bot.rotation.x, lean * 0.11, 6, dt);
     p.bot.position.z = approach(p.bot.position.z, lean * 0.28, 6, dt);
@@ -220,10 +227,11 @@ export class Animator {
         crouch = Math.sin(((q - 0.88) / 0.12) * Math.PI) * 0.12;
       }
     }
-    const size = 1, sink = -enter, duck = crouch;
+    this.duckLevel = approach(this.duckLevel, st.peek && st.duck ? 1 : 0, 7, dt);
+    const size = 1, sink = -enter + this.duckLevel * 1.1, duck = crouch;
     // The shadow belongs to a Bit standing on the ground: it fades while he is below it.
     p.shadow.material.opacity = clamp(1 + enter / 0.6, 0, 1) * (1 - Math.max(0, hop) * 1.2);
-    p.shadow.visible = !st.flip;
+    p.shadow.visible = !st.peek;
     p.bot.scale.setScalar(size);
     p.lift.position.y = hop - sink;
     const sq = duck + hopSquash;

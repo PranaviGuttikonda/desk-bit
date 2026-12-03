@@ -26,8 +26,8 @@ let mode = 'home';
 /**
  * Given: the stage size and Bit's spot.
  * Approach: the usual framing leaves air above Bit for the speech bubble.
- * Peeking frames just his head and shoulders; the canvas is then turned
- * upside down in CSS so he hangs from the top of the screen.
+ * Peeking frames only the top of his head, so with the window on the bottom
+ * edge of the screen he looks like he is peeking over it.
  */
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
@@ -35,8 +35,8 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   if (mode === 'peek') {
-    camera.position.set(0, 1.5, 5.6);
-    camera.lookAt(0, 1.3, 0);
+    camera.position.set(0, 1.9, 3.3);
+    camera.lookAt(0, 1.76, 0);
   } else {
     camera.position.set(0, 2.2, 8.2);
     camera.lookAt(0, 2.02, 0);
@@ -47,7 +47,7 @@ function resize() {
 function setMode(next) {
   mode = next;
   document.body.classList.toggle('peek', mode === 'peek');
-  animator.setFlipped(mode === 'peek');
+  animator.setPeek(mode === 'peek');
   if (mode === 'peek' && panelOpen) setPanel(false);
   resize();
 }
@@ -152,9 +152,9 @@ function renderList() {
 api.onState(applyState);
 api.onAlert((alert) => animator.notify(alert.kind));
 api.onCursor(({ dx, dy }) => {
-  // Upside down, left and right and up and down swap.
-  const s = mode === 'peek' ? -1 : 1;
-  animator.look((s * dx) / 500, (s * dy) / 350);
+  animator.look(dx / 500, dy / 350);
+  // Peeking: duck out of the way when the cursor comes close (video controls live down there).
+  if (mode === 'peek') animator.setDuck(Math.hypot(dx, dy) < 150);
   behavior.onCursor(dx, dy);
 });
 api.onMode(setMode);

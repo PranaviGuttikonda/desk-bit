@@ -5,7 +5,7 @@ const { Scheduler } = require('./scheduler');
 const { FullscreenWatcher, SETTINGS_URL } = require('./fullscreen');
 
 const PET = { width: 200, height: 250 };
-const PEEK = { width: 200, height: 160 };
+const PEEK = { width: 170, height: 96 };
 const PANEL = { width: 300, height: 610 };
 // Bit's feet are this far above the bottom of his window.
 const FEET = 14;
@@ -25,7 +25,7 @@ let leaving = false;
 let leaveTimer = null;
 const LEAVE_MS = 1000;
 // Where Bit is: 'home' (his corner), 'perch' (on the front window) or 'peek'
-// (hanging from the top of a full-screen app).
+// (peeking over the bottom edge of a full-screen app).
 let mode = 'home';
 let moving = false;
 let tween = null;
@@ -126,7 +126,7 @@ function trackCursor() {
     const b = win.getBounds();
     const left = panelOpen && store.get('panelSide') === 'left';
     const centerX = left ? b.x + PET.width / 2 : b.x + b.width - PET.width / 2;
-    const headY = mode === 'peek' ? b.y + 95 : b.y + b.height - 130;
+    const headY = mode === 'peek' ? b.y + 55 : b.y + b.height - 130;
     send('cursor', { dx: c.x - centerX, dy: c.y - headY });
   }, 50);
 }
@@ -136,8 +136,9 @@ const setting = (key, fallback) => (store.get('settings')[key] ?? fallback);
 
 /**
  * Given: what the front window is doing.
- * Approach: pick Bit's spot. A full-screen app gets the peek spot at the top
- * of its screen (or nothing, if peeking is off). Otherwise, with perching on,
+ * Approach: pick Bit's spot. A full-screen app gets the peek spot, where only
+ * his head shows over the bottom edge of the screen (or nothing, if peeking
+ * is off). Otherwise, with perching on,
  * Bit sits on the front window's top edge near its right corner, as long as
  * the window is big enough and there is room above it. Anything else is home.
  * Returns null when the front app is Bit itself, which changes nothing.
@@ -149,8 +150,8 @@ function spotFor(info) {
     if (!setting('peek', true)) return home;
     const wb = info?.bounds;
     const display = wb ? screen.getDisplayMatching({ x: wb.x, y: wb.y, width: wb.w, height: wb.h }) : screen.getPrimaryDisplay();
-    const { x, y, width } = display.bounds;
-    return { mode: 'peek', bounds: { x: x + width - PEEK.width - 60, y, ...PEEK } };
+    const { x, y, width, height } = display.bounds;
+    return { mode: 'peek', bounds: { x: x + width - PEEK.width - 200, y: y + height - PEEK.height, ...PEEK } };
   }
   const wb = info?.bounds;
   if (!setting('perch', true) || !wb || Date.now() < perchPausedUntil || wb.w < 320 || wb.h < 200) return home;
