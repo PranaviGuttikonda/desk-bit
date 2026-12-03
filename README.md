@@ -2,7 +2,7 @@
 
 A tiny 3D robot that lives on your Mac desktop. Bit floats in the corner of your screen, follows your cursor with its eyes, and speaks up when something needs your attention: reminders you set, water and stretch breaks, and the end of a focus session.
 
-<img src="docs/screenshot.png" alt="Bit showing a reminder in its speech bubble" width="320">
+<img src="docs/screenshot.png" alt="Bit with his usual eyes, happy, in love, and winking" width="720">
 
 ## Features
 
