@@ -8,53 +8,61 @@
 </head>
 <body>
   <main class="app">
-    <section class="panel hit" id="panel" aria-label="Bit's reminders">
-      <header class="row spread">
-        <h1>Bit</h1>
-        <button type="button" id="closePanel">Done</button>
+    <section class="panel hit" id="panel" aria-label="Bit">
+      <header class="panel-head">
+        <div class="tabs" role="tablist" aria-label="Bit">
+          <button type="button" role="tab" id="tab-btn-remind" data-tab="remind" aria-selected="true" aria-controls="tab-remind">Reminders</button>
+          <button type="button" role="tab" id="tab-btn-focus" data-tab="focus" aria-selected="false" aria-controls="tab-focus">Focus</button>
+          <button type="button" role="tab" id="tab-btn-settings" data-tab="settings" aria-selected="false" aria-controls="tab-settings">Settings</button>
+        </div>
+        <button type="button" class="icon" id="closePanel" aria-label="Close">×</button>
       </header>
 
-      <form id="addForm" class="stack">
-        <h2>Add a reminder</h2>
-        <label for="rText">What</label>
-        <input id="rText" maxlength="120" placeholder="Submit Lab 7" required>
-        <div class="two">
-          <div>
-            <label for="rWhen">When</label>
-            <input id="rWhen" type="datetime-local" required>
+      <div class="tab" id="tab-remind" role="tabpanel" aria-labelledby="tab-btn-remind">
+        <form id="addForm" class="add">
+          <label class="sr" for="rText">Reminder</label>
+          <input id="rText" maxlength="120" placeholder="Remind me to…" autocomplete="off" required>
+          <div class="chips" id="whenChips" role="group" aria-label="When">
+            <button type="button" data-when="15m">15 min</button>
+            <button type="button" data-when="1h" aria-pressed="true">1 hour</button>
+            <button type="button" data-when="evening" id="eveningChip">Tonight 9 PM</button>
+            <button type="button" data-when="morning">Tomorrow 9 AM</button>
+            <button type="button" data-when="custom">Custom</button>
           </div>
-          <div>
-            <label for="rRepeat">Repeat</label>
+          <div class="custom" id="custom" hidden>
+            <label class="sr" for="rWhen">Date and time</label>
+            <input id="rWhen" type="datetime-local">
+            <label class="sr" for="rRepeat">Repeat</label>
             <select id="rRepeat">
               <option value="once">Once</option>
               <option value="daily">Every day</option>
               <option value="weekdays">Weekdays</option>
             </select>
           </div>
-        </div>
-        <button class="primary" type="submit">Add reminder</button>
-      </form>
-
-      <div class="stack">
+          <button class="primary" type="submit">Add reminder</button>
+        </form>
         <h2>Coming up</h2>
         <ul id="list"></ul>
       </div>
 
-      <div class="stack">
-        <h2>Focus</h2>
-        <div class="row">
-          <button type="button" id="focusBtn">Start 25-min focus</button>
-          <span class="muted" id="focusStatus"></span>
+      <div class="tab" id="tab-focus" role="tabpanel" aria-labelledby="tab-btn-focus" hidden>
+        <p class="lead" id="focusLead">Bit keeps quiet and counts down on his screen. Breaks wait until you are done.</p>
+        <div class="chips" id="focusChips" role="group" aria-label="Length">
+          <button type="button" data-min="15">15 min</button>
+          <button type="button" data-min="25" aria-pressed="true">25 min</button>
+          <button type="button" data-min="50">50 min</button>
         </div>
+        <button class="primary big" type="button" id="focusBtn">Start focus</button>
+        <p class="muted" id="focusStatus"></p>
       </div>
 
-      <div class="stack">
-        <h2>Settings</h2>
-        <label class="check"><input type="checkbox" id="sWater"> Drink water every 90 min</label>
-        <label class="check"><input type="checkbox" id="sStretch"> Stretch every hour</label>
-        <label class="check"><input type="checkbox" id="sHeadphones"> Headphones on</label>
-        <label class="check"><input type="checkbox" id="sAutoHide"> Hide until something is due</label>
+      <div class="tab" id="tab-settings" role="tabpanel" aria-labelledby="tab-btn-settings" hidden>
+        <label class="switch"><span>Water every 90 min</span><input type="checkbox" role="switch" id="sWater"></label>
+        <label class="switch"><span>Stretch every hour</span><input type="checkbox" role="switch" id="sStretch"></label>
+        <label class="switch"><span>Headphones</span><input type="checkbox" role="switch" id="sHeadphones"></label>
+        <label class="switch"><span>Hide until something is due</span><input type="checkbox" role="switch" id="sAutoHide"></label>
       </div>
+      <span class="tail" aria-hidden="true"></span>
     </section>
 
     <section class="stage" id="stage">

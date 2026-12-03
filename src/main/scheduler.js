@@ -135,8 +135,9 @@ class Scheduler extends EventEmitter {
     this.emit('change');
   }
 
-  toggleFocus() {
-    this.focusUntil = this.focusUntil > Date.now() ? 0 : Date.now() + FOCUS_LENGTH;
+  toggleFocus(minutes = 25) {
+    const length = [15, 25, 50].includes(minutes) ? minutes * MINUTE : FOCUS_LENGTH;
+    this.focusUntil = this.focusUntil > Date.now() ? 0 : Date.now() + length;
     this.emit('change');
   }
 

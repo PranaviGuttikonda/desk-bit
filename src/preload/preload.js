@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('bit', {
   removeReminder: (id) => ipcRenderer.send('reminder:remove', id),
   done: () => ipcRenderer.send('alert:done'),
   snooze: () => ipcRenderer.send('alert:snooze'),
-  toggleFocus: () => ipcRenderer.send('focus:toggle'),
+  toggleFocus: (minutes) => ipcRenderer.send('focus:toggle', minutes),
   setSetting: (key, value) => ipcRenderer.send('settings:set', { key, value }),
   setPanel: (open) => ipcRenderer.send('panel', open),
   ignoreMouse: (ignore) => ipcRenderer.send('mouse:ignore', ignore),
@@ -17,5 +17,6 @@ contextBridge.exposeInMainWorld('bit', {
   onAlert: (fn) => ipcRenderer.on('alert', (_e, a) => fn(a)),
   onCursor: (fn) => ipcRenderer.on('cursor', (_e, c) => fn(c)),
   onOpenPanel: (fn) => ipcRenderer.on('open-panel', () => fn()),
+  onPanelSide: (fn) => ipcRenderer.on('panel-side', (_e, side) => fn(side)),
   onPresence: (fn) => ipcRenderer.on('presence', (_e, p) => fn(p)),
 });

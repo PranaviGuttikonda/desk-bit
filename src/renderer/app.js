@@ -72,8 +72,9 @@ function applyState(s) {
   $('sAutoHide').checked = Boolean(s.settings.autoHide);
 
   const focusing = s.focusUntil > Date.now();
-  $('focusBtn').textContent = focusing ? 'Stop focus' : 'Start 25-min focus';
-  $('focusStatus').textContent = focusing ? `Ends at ${formatTime(s.focusUntil)}` : '';
+  $('focusBtn').textContent = focusing ? 'Stop focus' : 'Start focus';
+  $('focusStatus').textContent = focusing ? `Focusing until ${formatTime(s.focusUntil)}` : '';
+  $('focusChips').hidden = focusing;
 
   const bubble = $('bubble');
   bubble.classList.toggle('on', Boolean(s.pending));
@@ -98,25 +99,28 @@ function renderList() {
   if (!state.reminders.length) {
     const li = document.createElement('li');
     li.className = 'empty';
-    li.textContent = 'Nothing yet. Add one above.';
+    li.textContent = 'Nothing coming up';
     ul.append(li);
     return;
   }
   for (const r of state.reminders) {
     const li = document.createElement('li');
+    const info = document.createElement('span');
+    info.className = 'info';
     const text = document.createElement('span');
     text.className = 'text';
     text.textContent = r.text;
     const when = document.createElement('span');
     when.className = 'when';
-    const repeat = r.repeat === 'daily' ? ' · daily' : r.repeat === 'weekdays' ? ' · weekdays' : '';
+    const repeat = r.repeat === 'daily' ? ' · every day' : r.repeat === 'weekdays' ? ' · weekdays' : '';
     when.textContent = formatWhen(r.snooze || r.at) + repeat;
+    info.append(text, when);
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = '×';
     remove.setAttribute('aria-label', `Delete ${r.text}`);
     remove.addEventListener('click', () => api.removeReminder(r.id));
-    li.append(text, when, remove);
+    li.append(info, remove);
     ul.append(li);
   }
 }
@@ -128,6 +132,7 @@ api.onCursor(({ dx, dy }) => {
   behavior.onCursor(dx, dy);
 });
 api.onOpenPanel(() => setPanel(true));
+api.onPanelSide((side) => document.body.classList.toggle('side-left', side === 'left'));
 api.onPresence(({ visible }) => animator.setPresence(visible));
 api.getState().then(applyState);
 setInterval(() => behavior.tick(moodFor(state)), 250);
@@ -135,42 +140,102 @@ setInterval(() => behavior.tick(moodFor(state)), 250);
 /* ---------- panel ---------- */
 
 let panelOpen = false;
+let whenChoice = '1h';
+let focusMinutes = 25;
 const pad = (n) => String(n).padStart(2, '0');
 const toLocalInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
+function pressOnly(group, button) {
+  for (const b of group.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === button));
+}
+
+/**
+ * Given: a chip choice.
+ * Approach: turn it into a time. "Tonight 9 PM" becomes tomorrow evening
+ * once 9 PM has passed; "Custom" reads the date picker.
+ */
+function whenFor(choice) {
+  const now = new Date();
+  const at = new Date(now);
+  if (choice === '15m') return now.getTime() + 15 * 60 * 1000;
+  if (choice === '1h') return now.getTime() + 60 * 60 * 1000;
+  if (choice === 'evening') {
+    at.setHours(21, 0, 0, 0);
+    if (at <= now) at.setDate(at.getDate() + 1);
+    return at.getTime();
+  }
+  if (choice === 'morning') {
+    at.setDate(at.getDate() + 1);
+    at.setHours(9, 0, 0, 0);
+    return at.getTime();
+  }
+  return new Date($('rWhen').value).getTime();
+}
+
 function resetForm() {
-  const d = new Date(Date.now() + 30 * 60 * 1000);
-  $('rWhen').value = toLocalInput(d);
   $('rText').value = '';
   $('rRepeat').value = 'once';
+  $('rWhen').value = toLocalInput(new Date(Date.now() + 60 * 60 * 1000));
+  $('eveningChip').textContent = new Date().getHours() >= 21 ? 'Tomorrow 9 PM' : 'Tonight 9 PM';
+  whenChoice = '1h';
+  pressOnly($('whenChips'), $('whenChips').querySelector('[data-when="1h"]'));
+  $('custom').hidden = true;
+}
+
+function showTab(name) {
+  for (const b of document.querySelectorAll('.tabs [role="tab"]')) {
+    const on = b.dataset.tab === name;
+    b.setAttribute('aria-selected', String(on));
+    $(`tab-${b.dataset.tab}`).hidden = !on;
+  }
+  if (name === 'remind') setTimeout(() => $('rText').focus(), 30);
 }
 
 function setPanel(open) {
   panelOpen = open;
   document.body.classList.toggle('open', open);
+  if (!open) document.body.classList.remove('side-left');
   api.setPanel(open);
   setInteractive(open);
   if (open) {
     resetForm();
-    setTimeout(() => $('rText').focus(), 60);
+    showTab('remind');
   }
 }
 
 $('fab').addEventListener('click', () => setPanel(!panelOpen));
 $('closePanel').addEventListener('click', () => setPanel(false));
 window.addEventListener('blur', () => { if (panelOpen) setPanel(false); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panelOpen) setPanel(false); });
+for (const b of document.querySelectorAll('.tabs [role="tab"]')) b.addEventListener('click', () => showTab(b.dataset.tab));
+
+$('whenChips').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  whenChoice = b.dataset.when;
+  pressOnly($('whenChips'), b);
+  $('custom').hidden = whenChoice !== 'custom';
+  if (whenChoice !== 'custom') $('rRepeat').value = 'once';
+});
 
 $('addForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const text = $('rText').value.trim();
-  const at = new Date($('rWhen').value).getTime();
+  const at = whenFor(whenChoice);
   if (!text || !Number.isFinite(at)) return;
-  api.addReminder({ text, at, repeat: $('rRepeat').value });
+  api.addReminder({ text, at, repeat: whenChoice === 'custom' ? $('rRepeat').value : 'once' });
   resetForm();
+  $('rText').focus();
   animator.cheer(1500);
 });
 
-$('focusBtn').addEventListener('click', () => api.toggleFocus());
+$('focusChips').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  focusMinutes = Number(b.dataset.min);
+  pressOnly($('focusChips'), b);
+});
+$('focusBtn').addEventListener('click', () => api.toggleFocus(focusMinutes));
 $('sWater').addEventListener('change', (e) => api.setSetting('water', e.target.checked));
 $('sStretch').addEventListener('change', (e) => api.setSetting('stretch', e.target.checked));
 $('sHeadphones').addEventListener('change', (e) => api.setSetting('headphones', e.target.checked));
@@ -208,7 +273,7 @@ window.addEventListener('mousemove', (e) => {
   document.body.classList.toggle('near', onBot || onControl);
   document.body.classList.toggle('grab', onBot);
   behavior.onHover(onBot);
-  if (!panelOpen && !press) setInteractive(onBot || onControl);
+  if (!press) setInteractive(onBot || onControl);
 });
 
 // Press and drag Bit to move it; a press without movement opens the panel.

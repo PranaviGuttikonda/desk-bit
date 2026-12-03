@@ -5,7 +5,7 @@ const { Scheduler } = require('./scheduler');
 const { FullscreenWatcher, SETTINGS_URL } = require('./fullscreen');
 
 const PET = { width: 200, height: 250 };
-const PANEL = { width: 320, height: 640 };
+const PANEL = { width: 300, height: 610 };
 const ASSETS = path.join(__dirname, '../../assets');
 
 let win = null;
@@ -113,7 +113,9 @@ function trackCursor() {
     if (!win || dragTimer) return;
     const c = screen.getCursorScreenPoint();
     const b = win.getBounds();
-    send('cursor', { dx: c.x - (b.x + b.width - PET.width / 2), dy: c.y - (b.y + b.height - 130) });
+    const left = panelOpen && store.get('panelSide') === 'left';
+    const centerX = left ? b.x + PET.width / 2 : b.x + b.width - PET.width / 2;
+    send('cursor', { dx: c.x - centerX, dy: c.y - (b.y + b.height - 130) });
   }, 50);
 }
 
@@ -148,13 +150,29 @@ function syncVisibility() {
   }, 3000);
 }
 
+/**
+ * Given: whether the panel is opening.
+ * Approach: the window grows from Bit's corner toward whichever side has room
+ * on this screen, so the panel is never cut off, and tells the page which
+ * side that is so Bit stays put and the popover's tail points at him.
+ */
 function setPanel(open) {
   panelOpen = open;
   const b = win.getBounds();
-  const size = open ? PANEL : PET;
-  win.setBounds({ x: b.x + b.width - size.width, y: b.y + b.height - size.height, ...size });
-  if (open) win.focus();
-  else syncVisibility();
+  if (!open) {
+    const left = store.get('panelSide') === 'left';
+    win.setBounds({ x: left ? b.x : b.x + b.width - PET.width, y: b.y + b.height - PET.height, ...PET });
+    syncVisibility();
+    return;
+  }
+  const { workArea } = screen.getDisplayMatching(b);
+  const left = b.x + b.width - PANEL.width < workArea.x;
+  store.set('panelSide', left ? 'left' : 'right');
+  const height = Math.min(PANEL.height, b.y + b.height - workArea.y);
+  const x = left ? b.x : b.x + b.width - PANEL.width;
+  send('panel-side', left ? 'left' : 'right');
+  win.setBounds({ x, y: b.y + b.height - height, width: PANEL.width, height });
+  win.focus();
 }
 
 function notify(text) {
@@ -207,7 +225,7 @@ function registerIpc() {
   ipcMain.on('reminder:remove', (_e, id) => scheduler.removeReminder(String(id)));
   ipcMain.on('alert:done', () => scheduler.done());
   ipcMain.on('alert:snooze', () => scheduler.snooze());
-  ipcMain.on('focus:toggle', () => scheduler.toggleFocus());
+  ipcMain.on('focus:toggle', (_e, minutes) => scheduler.toggleFocus(Number(minutes) || 25));
   ipcMain.on('settings:set', (_e, { key, value }) => {
     if (['water', 'stretch', 'headphones', 'autoHide'].includes(key)) scheduler.setSetting(key, Boolean(value));
   });
