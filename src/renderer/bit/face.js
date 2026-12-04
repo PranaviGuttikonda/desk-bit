@@ -33,6 +33,68 @@ const icons = {
     cx.bezierCurveTo(mx - 66, my - 6, mx - 26, my - 46, mx, my - 86);
     cx.fill();
   },
+  // A rising sun: the day's briefing.
+  briefing(cx, mx, my, n) {
+    const y = my + 40;
+    cx.lineWidth = 14;
+    for (let i = 0; i < 7; i++) {
+      const a = Math.PI + (i / 6) * Math.PI;
+      const r1 = 70 + Math.sin(n * 4 + i) * 4;
+      cx.beginPath();
+      cx.moveTo(mx + Math.cos(a) * r1, y + Math.sin(a) * r1);
+      cx.lineTo(mx + Math.cos(a) * (r1 + 26), y + Math.sin(a) * (r1 + 26));
+      cx.stroke();
+    }
+    cx.fillStyle = '#FFB547';
+    cx.beginPath(); cx.arc(mx, y, 52, Math.PI, 0); cx.closePath(); cx.fill();
+    cx.lineWidth = 12;
+    cx.strokeStyle = WHITE;
+    cx.beginPath(); cx.moveTo(mx - 110, y + 4); cx.lineTo(mx + 110, y + 4); cx.stroke();
+  },
+  // A clock: a class or meeting is about to start.
+  class(cx, mx, my, n) {
+    cx.lineWidth = 16;
+    cx.beginPath(); cx.arc(mx, my, 70, 0, Math.PI * 2); cx.stroke();
+    const a = -Math.PI / 2 + n * 1.6;
+    cx.lineWidth = 14;
+    cx.beginPath();
+    cx.moveTo(mx + Math.cos(a) * 46, my + Math.sin(a) * 46); cx.lineTo(mx, my); cx.lineTo(mx + 30, my + 12);
+    cx.stroke();
+    cx.fillStyle = '#FFB547';
+    cx.beginPath(); cx.arc(mx, my, 10, 0, Math.PI * 2); cx.fill();
+  },
+  // A page with an orange flag: something is due.
+  due(cx, mx, my) {
+    cx.lineWidth = 16;
+    cx.beginPath();
+    cx.moveTo(mx - 56, my - 80); cx.lineTo(mx + 24, my - 80); cx.lineTo(mx + 56, my - 48);
+    cx.lineTo(mx + 56, my + 80); cx.lineTo(mx - 56, my + 80); cx.closePath();
+    cx.stroke();
+    cx.lineWidth = 12;
+    cx.beginPath();
+    cx.moveTo(mx - 28, my - 24); cx.lineTo(mx + 28, my - 24);
+    cx.moveTo(mx - 28, my + 6); cx.lineTo(mx + 28, my + 6);
+    cx.stroke();
+    cx.fillStyle = '#FFB547';
+    cx.beginPath(); cx.arc(mx + 52, my + 64, 26, 0, Math.PI * 2); cx.fill();
+    cx.fillStyle = '#0C0D10';
+    cx.fillRect(mx + 48, my + 48, 8, 20);
+    cx.fillRect(mx + 48, my + 72, 8, 8);
+  },
+  // A pull request: two branches joining.
+  github(cx, mx, my) {
+    cx.lineWidth = 14;
+    for (const [x, y] of [[mx - 46, my - 64], [mx - 46, my + 64], [mx + 46, my + 64]]) {
+      cx.beginPath(); cx.arc(x, y, 18, 0, Math.PI * 2); cx.stroke();
+    }
+    cx.beginPath();
+    cx.moveTo(mx - 46, my - 46); cx.lineTo(mx - 46, my + 46);
+    cx.moveTo(mx + 46, my + 46); cx.lineTo(mx + 46, my - 30);
+    cx.quadraticCurveTo(mx + 46, my - 64, mx + 12, my - 64);
+    cx.stroke();
+    cx.fillStyle = '#7CE0A3';
+    cx.beginPath(); cx.moveTo(mx + 2, my - 64); cx.lineTo(mx + 24, my - 82); cx.lineTo(mx + 24, my - 46); cx.closePath(); cx.fill();
+  },
   focusdone(cx, mx, my, n, st, H) {
     for (const p of st.confetti) {
       const y = ((n - 1.1) * p.speed + p.phase) % (H + 40) - 20;
@@ -66,6 +128,16 @@ function arcEye(cx, x, my, up = true) {
 
 // Short-lived expressions the behavior layer picks (see behavior.js).
 const expressions = {
+  // Unimpressed: flat, half-closed eyes under brows that slope down to the middle.
+  stern(cx, { lx, rx, my }) {
+    roundRect(cx, lx, my - 8, EYE_W, 40, 18); cx.fill();
+    roundRect(cx, rx, my - 8, EYE_W, 40, 18); cx.fill();
+    cx.lineWidth = 16;
+    cx.beginPath();
+    cx.moveTo(lx - 4, my - 52); cx.lineTo(lx + EYE_W + 4, my - 30);
+    cx.moveTo(rx - 4, my - 30); cx.lineTo(rx + EYE_W + 4, my - 52);
+    cx.stroke();
+  },
   happy(cx, { lx, rx, my }) {
     cx.lineWidth = 24;
     arcEye(cx, lx, my); arcEye(cx, rx, my);
@@ -150,7 +222,16 @@ export function drawFace(face, st, now, n) {
   cx.fillStyle = WHITE;
   cx.strokeStyle = WHITE;
 
-  if (n >= 0 && n < 1.1) {
+  if (st.thinking && n < 0) {
+    // Thinking: three dots that brighten one after another.
+    for (let i = 0; i < 3; i++) {
+      cx.globalAlpha = 0.35 + 0.65 * Math.max(0, Math.sin(now / 260 - i * 0.9));
+      cx.beginPath();
+      cx.arc(W / 2 + (i - 1) * 60, H / 2 + 6, 15, 0, Math.PI * 2);
+      cx.fill();
+    }
+    cx.globalAlpha = 1;
+  } else if (n >= 0 && n < 1.1) {
     for (let i = 0; i < 3; i++) {
       cx.beginPath();
       cx.arc(W / 2 + (i - 1) * 64, H / 2 + 10 - Math.abs(Math.sin(n * 7 - i * 0.8)) * 30, 17, 0, Math.PI * 2);
@@ -196,6 +277,15 @@ export function drawFace(face, st, now, n) {
       cx.beginPath(); cx.arc(W - 57, 116, 11, 0, Math.PI * 2); cx.fill();
       cx.globalAlpha = 1;
     }
+  }
+  // Music playing: a small note drifts up in the corner, whatever his eyes do.
+  if (st.vibe > 0.3 && n < 0 && !st.thinking) {
+    const p = (now / 1900) % 1;
+    cx.font = '700 64px -apple-system, system-ui, sans-serif';
+    cx.fillStyle = WHITE;
+    cx.globalAlpha = Math.sin(p * Math.PI) * st.vibe * 0.9;
+    cx.fillText(p < 0.5 ? '♪' : '♫', W - 84 + Math.sin(p * 7) * 6, H * (0.55 - p * 0.36));
+    cx.globalAlpha = 1;
   }
   texture.needsUpdate = true;
 }

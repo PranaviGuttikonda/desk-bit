@@ -11,12 +11,30 @@
     <section class="panel hit" id="panel" aria-label="Bit">
       <header class="panel-head">
         <div class="tabs" role="tablist" aria-label="Bit">
+          <button type="button" role="tab" id="tab-btn-ask" data-tab="ask" aria-selected="false" aria-controls="tab-ask">Ask</button>
           <button type="button" role="tab" id="tab-btn-remind" data-tab="remind" aria-selected="true" aria-controls="tab-remind">Reminders</button>
           <button type="button" role="tab" id="tab-btn-focus" data-tab="focus" aria-selected="false" aria-controls="tab-focus">Focus</button>
-          <button type="button" role="tab" id="tab-btn-settings" data-tab="settings" aria-selected="false" aria-controls="tab-settings">Settings</button>
+          <button type="button" role="tab" id="tab-btn-connect" data-tab="connect" aria-selected="false" aria-controls="tab-connect">Connect</button>
+          <button type="button" role="tab" id="tab-btn-settings" class="gear" data-tab="settings" aria-selected="false" aria-controls="tab-settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3.3h-4L10.6 6a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1a7.5 7.5 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.5 7.5 0 0 0 1.7-1l2.5 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
         </div>
         <button type="button" class="icon" id="closePanel" aria-label="Close">×</button>
       </header>
+
+      <div class="tab chat" id="tab-ask" role="tabpanel" aria-labelledby="tab-btn-ask" hidden>
+        <div class="chat-log" id="chatLog" aria-live="polite"></div>
+        <div class="chips" id="aiIdeas" role="group" aria-label="Ideas">
+          <button type="button">What's next today?</button>
+          <button type="button">What's due this week?</button>
+          <button type="button">Help me focus for 25 min</button>
+        </div>
+        <p class="muted" id="aiStatus" hidden></p>
+        <form id="askForm" class="inline">
+          <label class="sr" for="askText">Ask Bit</label>
+          <input id="askText" maxlength="500" placeholder="Ask Bit anything…" autocomplete="off">
+          <button class="primary" type="submit" id="askSend">Ask</button>
+        </form>
+        <button type="button" class="link" id="newChat" hidden>New chat</button>
+      </div>
 
       <div class="tab" id="tab-remind" role="tabpanel" aria-labelledby="tab-btn-remind">
         <form id="addForm" class="add">
@@ -56,12 +74,44 @@
         <p class="muted" id="focusStatus"></p>
       </div>
 
+      <div class="tab" id="tab-connect" role="tabpanel" aria-labelledby="tab-btn-connect" hidden>
+        <h2>Calendars</h2>
+        <p class="muted">Paste a private calendar link. Bit gives you a heads-up before classes and reminds you about due dates.</p>
+        <ul id="feeds"></ul>
+        <form id="feedForm" class="inline">
+          <label class="sr" for="feedUrl">Calendar link</label>
+          <input id="feedUrl" placeholder="https://… or webcal://…" autocomplete="off" spellcheck="false" required>
+          <button class="primary" type="submit">Add</button>
+        </form>
+        <details class="help">
+          <summary>Where do I find these links?</summary>
+          <p><b>Canvas:</b> Calendar, then Calendar Feed at the bottom right.</p>
+          <p><b>Google Calendar:</b> Settings, pick the calendar, then Secret address in iCal format.</p>
+          <p><b>Outlook:</b> Settings, Calendar, Shared calendars, then Publish a calendar (ICS link).</p>
+          <p><b>iCloud:</b> share the calendar as a Public Calendar and copy the link.</p>
+        </details>
+        <label class="switch"><span>Heads-up 10 min before classes</span><input type="checkbox" role="switch" id="sClasses"></label>
+        <label class="switch"><span>Remind me about due dates</span><input type="checkbox" role="switch" id="sCanvas"></label>
+
+        <h2>GitHub</h2>
+        <p class="muted" id="ghStatus">Review requests, mentions and CI results.</p>
+        <form id="ghForm" class="inline">
+          <label class="sr" for="ghToken">GitHub token</label>
+          <input id="ghToken" type="password" placeholder="Paste a token" autocomplete="off" spellcheck="false">
+          <button class="primary" type="submit" id="ghSave">Connect</button>
+        </form>
+        <p class="muted">Needs a classic token with the <b>notifications</b> scope. <a href="https://github.com/settings/tokens/new?scopes=notifications&amp;description=Bit" id="ghNew">Create one</a></p>
+      </div>
+
       <div class="tab" id="tab-settings" role="tabpanel" aria-labelledby="tab-btn-settings" hidden>
         <label class="switch"><span>Water every 90 min</span><input type="checkbox" role="switch" id="sWater"></label>
         <label class="switch"><span>Stretch every hour</span><input type="checkbox" role="switch" id="sStretch"></label>
         <label class="switch"><span>Headphones</span><input type="checkbox" role="switch" id="sHeadphones"></label>
         <label class="switch"><span>Sit on the window I'm using</span><input type="checkbox" role="switch" id="sPerch"></label>
         <label class="switch"><span>Peek during full screen</span><input type="checkbox" role="switch" id="sPeek"></label>
+        <label class="switch"><span>Groove when music plays</span><input type="checkbox" role="switch" id="sMusic"></label>
+        <label class="switch"><span>Morning briefing</span><input type="checkbox" role="switch" id="sBriefing"></label>
+        <label class="switch"><span>Nudge me off distractions while focusing</span><input type="checkbox" role="switch" id="sFocusBuddy"></label>
         <label class="switch"><span>Hide until something is due</span><input type="checkbox" role="switch" id="sAutoHide"></label>
       </div>
       <span class="tail" aria-hidden="true"></span>
@@ -73,9 +123,11 @@
         <b id="bubbleText"></b>
         <div class="row">
           <button class="primary" type="button" id="bubbleDone">Done</button>
+          <button type="button" id="bubbleOpen" hidden>Open</button>
           <button type="button" id="bubbleSnooze">Snooze 10m</button>
         </div>
       </div>
+      <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
       <button class="fab hit" type="button" id="fab" aria-label="Open reminders">+</button>
       <span class="peek-tag" id="peekTag" title="Something is waiting. Click Bit to read it." aria-hidden="true"></span>
     </section>

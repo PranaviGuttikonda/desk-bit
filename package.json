@@ -8,8 +8,9 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --mac",
-    "test": "node --test"
+    "dist": "npm run build:ai && electron-builder --mac",
+    "test": "node --test",
+    "build:ai": "cd native/BitAI && swift build -c release"
   },
   "dependencies": {
     "three": "^0.187.0"
@@ -33,7 +34,16 @@
       "icon": "assets/icon.png",
       "target": [
         "dmg"
-      ]
-    }
+      ],
+      "extendInfo": {
+        "NSAppleEventsUsageDescription": "Bit checks which app is in front and whether Spotify or Music is playing, so he can hide during full screen and groove along to your music."
+      }
+    },
+    "extraResources": [
+      {
+        "from": "native/BitAI/.build/release/bit-ai",
+        "to": "bit-ai"
+      }
+    ]
   }
 }

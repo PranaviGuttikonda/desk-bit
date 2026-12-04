@@ -33,7 +33,19 @@ export class Animator {
       face: null, expr: null, exprUntil: 0,
       gazeX: 0, gazeY: 0, gazeUntil: 0,
       gesture: null, gestureStart: 0, gestureMs: 1, gestureDir: 1,
+      thinking: false,
+      vibing: false, vibe: 0,
     };
+  }
+
+  /** Grooves along while music plays: head nods on the beat, a little sway and notes on the screen. */
+  setVibing(on) {
+    this.st.vibing = on;
+  }
+
+  /** Shows thinking dots on the screen while the assistant works on an answer. */
+  setThinking(on) {
+    this.st.thinking = on;
   }
 
   /** Shows a short-lived face (wink, love, surprised, hum, yawn, curious, dizzy, happy) for `ms`. */
@@ -47,7 +59,7 @@ export class Animator {
     Object.assign(this.st, { gazeX: clamp(x, -1, 1), gazeY: clamp(y, -1, 1), gazeUntil: performance.now() + ms });
   }
 
-  /** Plays a body gesture: bounce, stretch, tilt, nod, bob, yawn or wobble. `dir` flips a tilt. */
+  /** Plays a body gesture: bounce, stretch, tilt, nod, shake, bob, yawn or wobble. `dir` flips a tilt. */
   gesture(name, ms, dir = 1) {
     Object.assign(this.st, { gesture: name, gestureStart: performance.now(), gestureMs: ms, gestureDir: dir });
   }
@@ -156,8 +168,11 @@ export class Animator {
     // Peeking from a full-screen app, only the face plays along: no body
     // moves, which would pop more of him up over the edge.
     const calm = n < 0 && (st.mood === 'idle' || st.mood === 'drowsy');
-    const bodyFree = calm && !st.peek;
-    st.face = calm && st.expr && now < st.exprUntil ? st.expr : null;
+    // The focus buddy's stern look and head shake also show during a focus session.
+    const scolding = n < 0 && st.mood === 'focus';
+    const bodyFree = (calm || (scolding && st.gesture === 'shake')) && !st.peek;
+    const faceOk = calm || (scolding && st.expr === 'stern');
+    st.face = faceOk && st.expr && now < st.exprUntil ? st.expr : null;
 
     // Gestures run 0..1 over their length; `pulse` rises and falls once.
     const g = bodyFree && st.gesture ? (now - st.gestureStart) / st.gestureMs : 2;
@@ -187,9 +202,20 @@ export class Animator {
     let headY = 0;
     if (gesture === 'tilt') headZ = 0.26 * pulse * st.gestureDir;
     if (gesture === 'nod') headX += Math.sin(g * Math.PI * 4) * 0.09;
+    // A disapproving "no no": quick turns left and right.
+    if (gesture === 'shake') headY = Math.sin(g * Math.PI * 6) * 0.32 * pulse;
     if (gesture === 'bob') { headX += Math.sin(t * 7.5) * 0.08; headZ = Math.sin(t * 3.75) * 0.08; }
     if (gesture === 'yawn' || gesture === 'stretch') headX -= 0.18 * pulse;
     if (gesture === 'wobble') { headZ = Math.sin(t * 12) * 0.14 * pulse; headY = Math.cos(t * 12) * 0.2 * pulse; }
+    // Music: nod down on every beat at a steady 104 BPM and sway every two
+    // beats. Fades in and out, and gives way to gestures and notifications.
+    const groove = st.vibing && n < 0 && !st.peek && !gesture && !reduce && st.mood !== 'sleepy';
+    st.vibe = approach(st.vibe, groove ? 1 : 0, 3, dt);
+    if (st.vibe > 0.01) {
+      const beat = t * (104 / 60);
+      headX += (0.5 - 0.5 * Math.cos(beat * Math.PI * 2)) * 0.13 * st.vibe;
+      headZ += Math.sin(beat * Math.PI) * 0.07 * st.vibe;
+    }
     if (n >= 0) {
       headX = kind === 'stretch' ? 0.02 - 0.12 * act : 0.02;
       if (kind === 'reminder' || kind === 'water') headZ = -0.08 * act;

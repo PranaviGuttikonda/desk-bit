@@ -99,6 +99,13 @@ export class Behavior {
     this.nextAct = performance.now() + 5 * SECOND;
   }
 
+  /** Music is playing: count it as activity, and wake him if he dozed off. */
+  keepAwake() {
+    const wasAsleep = this.energy === 'sleepy' || this.energy === 'drowsy';
+    this.lastMove = performance.now();
+    if (wasAsleep && this.base === 'idle') this.wake(false);
+  }
+
   act(fn, ms) {
     fn();
     this.busyUntil = performance.now() + ms;

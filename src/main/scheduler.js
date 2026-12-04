@@ -17,7 +17,8 @@ const MESSAGES = {
  *
  * Given: the store holding reminders and settings.
  * Approach: check every few seconds for, in order, a finished focus session,
- * a due reminder, then break nudges (skipped while focusing). Only one alert is
+ * a due reminder, an alert from a connection (calendar, Canvas, GitHub), then
+ * break nudges. Connection alerts and breaks wait while focusing. Only one alert is
  * open at a time; it stays open until the person presses Done or Snooze.
  * Emits 'alert' with { kind, text } and 'change' whenever state changes.
  */
@@ -28,6 +29,7 @@ class Scheduler extends EventEmitter {
     this.pending = null;
     this.focusUntil = 0;
     this.fired = new Set();
+    this.queue = [];
     if (!store.get('lastWater')) store.set('lastWater', Date.now());
     if (!store.get('lastStretch')) store.set('lastStretch', Date.now());
   }
@@ -72,6 +74,13 @@ class Scheduler extends EventEmitter {
     }
     if (this.focusUntil) return;
 
+    const i = this.queue.findIndex((a) => (a.at || 0) <= now);
+    if (i >= 0) {
+      const [alert] = this.queue.splice(i, 1);
+      this.raise(alert);
+      return;
+    }
+
     const settings = this.store.get('settings');
     if (settings.water && now - this.store.get('lastWater') >= WATER_EVERY) {
       this.raise({ kind: 'water', text: MESSAGES.water });
@@ -84,6 +93,16 @@ class Scheduler extends EventEmitter {
     this.pending = alert;
     this.emit('alert', alert);
     this.emit('change');
+  }
+
+  /**
+   * Given: an alert from a connection, { kind, text, label?, url?, key }.
+   * Approach: queue it (once per key) and show it on the next free tick.
+   */
+  enqueue(alert) {
+    if (this.pending?.key === alert.key || this.queue.some((a) => a.key === alert.key)) return;
+    this.queue.push(alert);
+    this.tick();
   }
 
   addReminder({ text, at, repeat }) {
@@ -131,6 +150,7 @@ class Scheduler extends EventEmitter {
     }
     if (alert.kind === 'water') this.store.set('lastWater', later - WATER_EVERY);
     if (alert.kind === 'stretch') this.store.set('lastStretch', later - STRETCH_EVERY);
+    if (alert.key) this.queue.push({ ...alert, at: later });
     this.pending = null;
     this.emit('change');
   }

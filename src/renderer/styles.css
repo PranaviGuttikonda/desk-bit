@@ -80,13 +80,15 @@ body.side-left .tail { right: auto; left: 86px; }
 
 .tabs { flex: 1; display: flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--field); }
 .tabs button {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 28px;
   padding: 0 6px;
+  white-space: nowrap;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
+  font-size: 12px;
   font-weight: 600;
 }
 .tabs button[aria-selected="true"] { background: var(--raised); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
@@ -158,6 +160,53 @@ li .when { font-size: 11px; color: var(--muted); }
 li button { width: 24px; min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 16px; }
 li button:hover { color: var(--ink); background: var(--field); }
 li.empty { justify-content: center; padding: 14px; color: var(--muted); background: transparent; border: 1px dashed var(--line); }
+
+/* Focus buddy's short line above Bit */
+.toast {
+  position: absolute;
+  top: 54px;
+  left: 14px;
+  right: 14px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+  text-align: center;
+  animation: pop 0.25s ease-out;
+}
+body.peek .toast, body.open .toast { display: none; }
+
+/* Ask tab */
+.tabs button.gear { flex: 0 0 auto; display: grid; place-items: center; padding: 0 7px; }
+.chat-log { display: flex; flex-direction: column; gap: 6px; }
+.chat-log:empty::before { content: "Hi! Ask me about your classes, what's due, or tell me what to remind you about."; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.msg { max-width: 86%; padding: 7px 10px; border-radius: 14px; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-wrap; }
+.msg.user { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 5px; }
+.msg.bit { align-self: flex-start; background: var(--field); color: var(--ink); border-bottom-left-radius: 5px; }
+.msg.bit.pending { color: var(--muted); }
+.msg.bit.error { color: #d0453b; }
+.msg .did { display: block; margin-top: 4px; font-size: 11px; font-weight: 700; color: var(--accent); }
+#aiIdeas button { font-size: 12px; }
+button.link { align-self: center; border: 0; background: none; color: var(--accent); font-size: 12px; cursor: pointer; min-height: 0; padding: 2px 6px; }
+
+/* Connect tab */
+.inline { display: flex; gap: 6px; }
+.inline input { font-size: 12px; }
+.inline button { flex: none; }
+.help { font-size: 12px; color: var(--muted); }
+.help summary { cursor: pointer; color: var(--accent); }
+.help p { margin: 6px 0 0; }
+a { color: var(--accent); }
+li .tag { align-self: flex-start; margin-bottom: 2px; padding: 0 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 700; }
+li .tag.due { background: rgba(255, 158, 64, 0.18); color: #c46a12; }
+li .when.bad, .muted.bad { color: #d0453b; }
+li.link { cursor: pointer; }
+li.link:hover { background: var(--accent-soft); }
 
 /* Switches */
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 2px; border-bottom: 1px solid var(--line); font-size: 13px; cursor: pointer; }
@@ -272,3 +321,5 @@ body.open .fab { opacity: 0; pointer-events: none; }
   body.peek.has-alert .peek-tag { animation: none; }
   body.open .panel { animation: none; }
 }
+
+[hidden] { display: none !important; }

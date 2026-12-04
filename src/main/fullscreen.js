@@ -18,14 +18,16 @@ function run() {
     } catch (e) {}
   }
   let bounds = null;
+  let title = '';
   if (windows.length) {
+    try { title = windows[0].name() || ''; } catch (e) {}
     try {
       const p = windows[0].position();
       const s = windows[0].size();
       bounds = { x: p[0], y: p[1], w: s[0], h: s[1] };
     } catch (e) {}
   }
-  return JSON.stringify({ full, app: app.name(), bounds });
+  return JSON.stringify({ full, app: app.name(), bounds, title });
 }`;
 
 const SETTINGS_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility';
@@ -41,7 +43,7 @@ const WORK_APPS = ['Code', 'Cursor', 'Terminal', 'iTerm2', 'IntelliJ IDEA', 'PyC
  * front-most app has a window in full screen. Window sizes are not enough:
  * on Macs with a notch a full-screen window is the same size as a maximized
  * one. Coding apps in WORK_APPS never count. Emits 'change' with true or
- * false, 'window' with { app, bounds } after every good check (so Bit can sit
+ * false, 'window' with { app, bounds, title } after every good check (so Bit can sit
  * on the front window), and 'blocked' once if macOS refuses because
  * Accessibility permission has not been given yet. A failed check keeps the last answer, because
  * switching apps can make a single check fail.
@@ -98,7 +100,7 @@ class FullscreenWatcher extends EventEmitter {
           const work = WORK_APPS.includes(result.app);
           full = Boolean(result.full) && !work;
           line = `front app: ${result.app} -> ${result.full ? (work ? 'full screen (work app, Bit stays)' : 'full screen') : 'normal'}`;
-          this.emit('window', { app: result.app, bounds: result.bounds, full });
+          this.emit('window', { app: result.app, bounds: result.bounds, title: result.title || '', full });
         } catch {
           line = `unexpected output: ${stdout.trim()}`;
         }

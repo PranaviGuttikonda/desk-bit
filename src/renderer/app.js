@@ -102,8 +102,8 @@ requestAnimationFrame(frame);
 
 /* ---------- state from the main process ---------- */
 
-let state = { reminders: [], settings: {}, focusUntil: 0, pending: null };
-const KIND_LABEL = { reminder: 'Reminder', water: 'Break', stretch: 'Break', focusdone: 'Focus' };
+let state = { reminders: [], settings: {}, focusUntil: 0, pending: null, feeds: [], upcoming: [], github: {} };
+const KIND_LABEL = { reminder: 'Reminder', water: 'Break', stretch: 'Break', focusdone: 'Focus', class: 'Coming up', due: 'Due soon', github: 'GitHub', briefing: 'Today' };
 
 // Focus and alerts come from the main process; everything else is Bit's own
 // behavior (sleepiness, reactions, idle acts) in behavior.js.
@@ -128,6 +128,13 @@ function applyState(s) {
   $('sAutoHide').checked = Boolean(s.settings.autoHide);
   $('sPerch').checked = s.settings.perch !== false;
   $('sPeek').checked = s.settings.peek !== false;
+  $('sBriefing').checked = s.settings.briefing !== false;
+  $('sMusic').checked = s.settings.music !== false;
+  animator.setVibing(Boolean(s.music?.playing) && s.settings.music !== false);
+  if (s.music?.playing) behavior.keepAwake();
+  $('sFocusBuddy').checked = s.settings.focusBuddy !== false;
+  $('sClasses').checked = s.settings.classes !== false;
+  $('sCanvas').checked = s.settings.canvas !== false;
 
   const focusing = s.focusUntil > Date.now();
   $('focusBtn').textContent = focusing ? 'Stop focus' : 'Start focus';
@@ -139,11 +146,17 @@ function applyState(s) {
   document.body.classList.toggle('has-alert', Boolean(s.pending));
   if (!s.pending) setPeekOpen(false);
   if (s.pending) {
-    $('bubbleKind').textContent = KIND_LABEL[s.pending.kind] || 'Bit';
+    $('bubbleKind').textContent = s.pending.label || KIND_LABEL[s.pending.kind] || 'Bit';
+    $('bubbleOpen').hidden = !s.pending.url;
+    // Three buttons only fit in the bubble with a shorter snooze label.
+    $('bubbleSnooze').textContent = s.pending.url ? 'Later' : 'Snooze 10m';
+    $('bubbleSnooze').title = 'Remind me again in 10 minutes';
     $('bubbleText').textContent = s.pending.text;
     $('bubbleSnooze').hidden = s.pending.kind === 'focusdone';
   }
   renderList();
+  renderConnect();
+  renderAiStatus();
 }
 
 const formatTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -153,36 +166,102 @@ function formatWhen(ms) {
   return sameDay ? `Today ${formatTime(ms)}` : `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} ${formatTime(ms)}`;
 }
 
+/**
+ * Given: reminders and the next few calendar items.
+ * Approach: one list sorted by time; reminders can be deleted, calendar items
+ * carry a tag (Class or Due) and open their page when clicked.
+ */
 function renderList() {
   const ul = $('list');
   ul.replaceChildren();
-  if (!state.reminders.length) {
+  const rows = [
+    ...state.reminders.map((r) => ({ type: 'reminder', at: r.snooze || r.at, r })),
+    ...(state.upcoming || []).map((c) => ({ type: 'calendar', at: c.start, c })),
+  ].sort((a, b) => a.at - b.at).slice(0, 10);
+  if (!rows.length) {
     const li = document.createElement('li');
     li.className = 'empty';
     li.textContent = 'Nothing coming up';
     ul.append(li);
     return;
   }
-  for (const r of state.reminders) {
+  for (const row of rows) {
     const li = document.createElement('li');
     const info = document.createElement('span');
     info.className = 'info';
     const text = document.createElement('span');
     text.className = 'text';
-    text.textContent = r.text;
     const when = document.createElement('span');
     when.className = 'when';
-    const repeat = r.repeat === 'daily' ? ' · every day' : r.repeat === 'weekdays' ? ' · weekdays' : '';
-    when.textContent = formatWhen(r.snooze || r.at) + repeat;
-    info.append(text, when);
+    if (row.type === 'reminder') {
+      const r = row.r;
+      text.textContent = r.text;
+      const repeat = r.repeat === 'daily' ? ' · every day' : r.repeat === 'weekdays' ? ' · weekdays' : '';
+      when.textContent = formatWhen(row.at) + repeat;
+      info.append(text, when);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', `Delete ${r.text}`);
+      remove.addEventListener('click', () => api.removeReminder(r.id));
+      li.append(info, remove);
+    } else {
+      const c = row.c;
+      const tag = document.createElement('span');
+      tag.className = `tag ${c.kind}`;
+      tag.textContent = c.kind === 'due' ? 'Due' : 'Calendar';
+      text.textContent = c.title;
+      const now = Date.now();
+      if (c.allDay) when.textContent = `${formatWhen(c.start).replace(/ \d.*$/, '')} · all day`;
+      else if (c.start <= now && c.kind !== 'due') when.textContent = `Now · until ${formatTime(c.end)}`;
+      else when.textContent = formatWhen(c.start) + (c.location ? ` · ${c.location}` : '');
+      info.append(tag, text, when);
+      li.append(info);
+      if (c.url) {
+        li.classList.add('link');
+        li.title = 'Open';
+        li.addEventListener('click', () => api.openLink(c.url));
+      }
+    }
+    ul.append(li);
+  }
+}
+
+/** Given: feeds and GitHub status. Approach: redraw the Connect tab's list and status lines. */
+function renderConnect() {
+  const ul = $('feeds');
+  ul.replaceChildren();
+  for (const f of state.feeds || []) {
+    const li = document.createElement('li');
+    const info = document.createElement('span');
+    info.className = 'info';
+    const name = document.createElement('span');
+    name.className = 'text';
+    name.textContent = f.name;
+    const status = document.createElement('span');
+    status.className = 'when';
+    if (f.error) { status.textContent = `Could not load: ${f.error}`; status.classList.add('bad'); }
+    else status.textContent = f.synced ? `Updated ${formatTime(f.synced)}` : 'Loading…';
+    info.append(name, status);
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = '×';
-    remove.setAttribute('aria-label', `Delete ${r.text}`);
-    remove.addEventListener('click', () => api.removeReminder(r.id));
+    remove.setAttribute('aria-label', `Remove ${f.name}`);
+    remove.addEventListener('click', () => api.removeFeed(f.id));
     li.append(info, remove);
     ul.append(li);
   }
+
+  const gh = state.github || {};
+  const line = $('ghStatus');
+  line.classList.toggle('bad', gh.status === 'error');
+  line.textContent = gh.status === 'on' ? `Connected as ${gh.login}. Bit tells you about reviews, mentions and CI.`
+    : gh.status === 'checking' ? 'Checking token…'
+    : gh.status === 'error' ? `${gh.error}.`
+    : 'Review requests, mentions and CI results.';
+  const connected = Boolean(gh.hasToken);
+  $('ghToken').hidden = connected;
+  $('ghSave').textContent = connected ? 'Disconnect' : 'Connect';
 }
 
 api.onState(applyState);
@@ -201,11 +280,15 @@ api.onCursor(({ dx, dy }) => {
   behavior.onCursor(dx, dy);
 });
 api.onMode(setMode);
-api.onOpenPanel(() => setPanel(true));
+api.onOpenPanel((tab) => { if (!panelOpen) setPanel(true); if (tab) showTab(tab); });
 api.onPanelSide((side) => document.body.classList.toggle('side-left', side === 'left'));
 api.onPresence(({ visible, wave }) => animator.setPresence(visible, { wave: wave !== false }));
 api.getState().then((s) => { applyState(s); if (s.mode) setMode(s.mode); });
-setInterval(() => behavior.tick(moodFor(state)), 250);
+setInterval(() => {
+  // Music playing counts as being around: no dozing off mid-song.
+  if (state.music?.playing && state.settings.music !== false) behavior.keepAwake();
+  behavior.tick(moodFor(state));
+}, 250);
 
 /* ---------- full-screen peek ---------- */
 
@@ -272,6 +355,7 @@ function showTab(name) {
     $(`tab-${b.dataset.tab}`).hidden = !on;
   }
   if (name === 'remind') setTimeout(() => $('rText').focus(), 30);
+  if (name === 'ask') setTimeout(() => $('askText').focus(), 30);
 }
 
 function setPanel(open) {
@@ -282,7 +366,7 @@ function setPanel(open) {
   setInteractive(open);
   if (open) {
     resetForm();
-    showTab('remind');
+    showTab(state.ai?.state === 'ready' ? 'ask' : 'remind');
   }
 }
 
@@ -325,9 +409,47 @@ $('sHeadphones').addEventListener('change', (e) => api.setSetting('headphones', 
 $('sAutoHide').addEventListener('change', (e) => api.setSetting('autoHide', e.target.checked));
 $('sPerch').addEventListener('change', (e) => api.setSetting('perch', e.target.checked));
 $('sPeek').addEventListener('change', (e) => api.setSetting('peek', e.target.checked));
+$('sMusic').addEventListener('change', (e) => api.setSetting('music', e.target.checked));
+$('sBriefing').addEventListener('change', (e) => api.setSetting('briefing', e.target.checked));
+$('sFocusBuddy').addEventListener('change', (e) => api.setSetting('focusBuddy', e.target.checked));
+
+/* ---------- focus buddy ---------- */
+
+let toastTimer = null;
+
+/** Given: a nudge from the main process. Approach: a stern look, a little head shake and a short line that fades on its own. */
+api.onNudge(({ text }) => {
+  animator.express('stern', 3500);
+  if (mode !== 'peek') animator.gesture('shake', 900);
+  const toast = $('toast');
+  toast.textContent = text;
+  toast.hidden = !!state.pending;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 4500);
+});
 
 $('bubbleDone').addEventListener('click', () => { api.done(); animator.cheer(); });
 $('bubbleSnooze').addEventListener('click', () => api.snooze());
+$('bubbleOpen').addEventListener('click', () => { if (state.pending?.url) api.openLink(state.pending.url); api.done(); });
+$('sClasses').addEventListener('change', (e) => api.setSetting('classes', e.target.checked));
+$('sCanvas').addEventListener('change', (e) => api.setSetting('canvas', e.target.checked));
+$('feedForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const url = $('feedUrl').value.trim();
+  if (!/^(https|webcals?):\/\//i.test(url)) { $('feedUrl').setCustomValidity('Use an https:// or webcal:// link'); $('feedUrl').reportValidity(); return; }
+  api.addFeed(url);
+  $('feedUrl').value = '';
+});
+$('feedUrl').addEventListener('input', () => $('feedUrl').setCustomValidity(''));
+$('ghForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (state.github?.hasToken) { api.setGithubToken(''); return; }
+  const token = $('ghToken').value.trim();
+  if (!token) return;
+  api.setGithubToken(token);
+  $('ghToken').value = '';
+});
+$('ghNew').addEventListener('click', (e) => { e.preventDefault(); api.openLink(e.currentTarget.href); });
 
 /* ---------- clicks pass through everything except Bit and its controls ---------- */
 
@@ -374,8 +496,103 @@ window.addEventListener('mouseup', () => {
   if (!press.moved) {
     if (mode === 'peek') {
       if (state.pending) setPeekOpen(!peekOpen);
-      else animator.express('happy', 1200);
+      else { animator.express('happy', 1200); api.summon(); }
     } else setPanel(!panelOpen);
   }
   press = null;
 });
+
+/* ---------- ask ---------- */
+
+const chat = [];
+const byId = new Map();
+let asking = null;
+
+/** Given: the assistant status. Approach: explain what to do when it can't answer. */
+function renderAiStatus() {
+  const ai = state.ai || {};
+  const ready = ai.state === 'ready';
+  $('aiStatus').hidden = ready || ai.state === 'checking';
+  $('aiStatus').textContent = ai.reason || '';
+  $('askText').disabled = !ready;
+  $('askSend').disabled = !ready || Boolean(asking);
+  for (const b of $('aiIdeas').children) b.disabled = !ready;
+}
+
+/** Redraws the conversation and keeps the newest message in view. */
+function renderChat() {
+  const log = $('chatLog');
+  log.replaceChildren(...chat.map((m) => {
+    const div = document.createElement('div');
+    div.className = `msg ${m.role}${m.pending ? ' pending' : ''}${m.error ? ' error' : ''}`;
+    div.textContent = m.text;
+    for (const note of m.did || []) {
+      const did = document.createElement('span');
+      did.className = 'did';
+      did.textContent = `✓ ${note}`;
+      div.append(did);
+    }
+    return div;
+  }));
+  $('aiIdeas').hidden = chat.length > 0;
+  $('newChat').hidden = chat.length === 0;
+  log.lastElementChild?.scrollIntoView({ block: 'end' });
+}
+
+/**
+ * Given: a question.
+ * Approach: show it right away with a placeholder answer, let Bit "think" on
+ * his screen, and fill the answer in as it streams back.
+ */
+async function ask(text) {
+  const question = text.trim();
+  if (!question || asking) return;
+  chat.push({ role: 'user', text: question });
+  const reply = { role: 'bit', text: 'Thinking…', pending: true, did: [] };
+  chat.push(reply);
+  asking = reply;
+  renderChat();
+  renderAiStatus();
+  animator.setThinking(true);
+  const res = await api.ask(question);
+  if (res?.text) finish(reply, res.text);
+  else if (res?.id) byId.set(res.id, reply);
+  else finish(reply, 'Something went wrong. Try again?', true);
+}
+
+function finish(reply, text, error = false) {
+  if (text != null) reply.text = text;
+  reply.pending = false;
+  reply.error = error;
+  if (asking === reply) asking = null;
+  animator.setThinking(false);
+  if (!error) animator.express('happy', 1200);
+  renderChat();
+  renderAiStatus();
+}
+
+api.onAI((msg) => {
+  const reply = byId.get(msg.id);
+  if (!reply) return;
+  if (msg.did) { reply.did.push(msg.did); renderChat(); return; }
+  if (msg.error) { finish(reply, msg.error, true); return; }
+  if (msg.text) { reply.text = msg.text; reply.pending = false; }
+  if (msg.done) finish(reply, msg.text || reply.text);
+  else renderChat();
+});
+
+$('askForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('askText').value;
+  $('askText').value = '';
+  ask(text);
+});
+for (const b of $('aiIdeas').children) b.addEventListener('click', () => ask(b.textContent));
+$('newChat').addEventListener('click', () => {
+  chat.length = 0;
+  byId.clear();
+  api.resetChat();
+  renderChat();
+  $('askText').focus();
+});
+renderChat();
