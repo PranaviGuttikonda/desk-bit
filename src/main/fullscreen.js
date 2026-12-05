@@ -42,7 +42,7 @@ const WORK_APPS = ['Code', 'Cursor', 'Terminal', 'iTerm2', 'IntelliJ IDEA', 'PyC
  * Watches for full-screen apps on macOS.
  *
  * Given: nothing.
- * Approach: every 1.5 seconds ask macOS, through System Events, whether the
+ * Approach: every 0.7 seconds ask macOS, through System Events, whether the
  * front-most app has a window in full screen. Window sizes are not enough:
  * on Macs with a notch a full-screen window is the same size as a maximized
  * one. Coding apps in WORK_APPS never count. Emits 'change' with true or

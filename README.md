@@ -19,14 +19,21 @@ A tiny 3D robot that lives on your Mac desktop. Bit floats in the corner of your
 - **Weather tips.** Add your city in Settings and Bit checks the forecast (from Open-Meteo, no account needed). About half an hour before your first class he tells you what to grab: a jacket, boots, an umbrella. The morning briefing includes the weather too.
 - **Battery buddy.** At 15% battery he looks worried and asks for the charger, again at 5%, and says thanks when you plug in. A dying battery gets through even during a focus session.
 - **Morning briefing.** The first time Bit sees you each day (between 5 AM and 5 PM), he pops up with a short summary built from your real calendar: what's left today and what's due in the next two days. Turn it off in Settings.
-- **Focus buddy.** During a focus session, if you open YouTube, Instagram, Reddit, WhatsApp and the like, Bit gives you a stern look, shakes his head and says how many minutes are left, at most once every two minutes. He reads the front window's title through the same Accessibility permission used for full screen. Turn it off in Settings.
+- **Focus buddy.** During a focus session, if you open YouTube, Instagram, Reddit, WhatsApp and the like, Bit gives you a stern look, shakes his head and says how many minutes are left, at most once every two minutes. Turn it off in Settings.
 - **Breaks.** Optional water (every 90 minutes) and stretch (every hour) nudges.
 - **Focus.** A 15, 25 or 50 minute focus timer shown on Bit's face, with a small celebration at the end.
 - **Sits where you work.** Bit perches on the top edge of the window you are using and hops over when you switch windows. Drag him somewhere else and that becomes his corner for a while.
-- **Knows when you're watching.** In a full-screen app Bit peeks over the bottom edge and ducks when your cursor comes close. When a video is playing (a video player, a video site, or any app keeping the display awake for playback), he stays out of sight, peeks up for a few seconds when you move the mouse (like the player's own controls), and shows a white dot when a reminder comes in; click him to read it. Pause the video and he's back. Coding apps such as VS Code and Terminal don't count as full screen (the list is `WORK_APPS` in `src/main/fullscreen.js`).
-- **Moves like a character.** Arriving, he climbs up from behind the edge he stands on (a window's top edge or the bottom of the screen): peeks over, looks around, grabs the edge, pulls himself up and step-hops onto it, slowly and gently. Going away to hide, he waves bye and sinks back down; just switching spots (or ducking out of a full-screen video), he slips down without the goodbye.
+- **Knows when you're watching.** In a full-screen app Bit peeks over the bottom edge and ducks when your cursor comes close. When a video is on (a video player, or a video site like Netflix or YouTube, playing or paused), he sinks out of sight, peeks up for a few seconds when you move the mouse (like the player's own controls), and shows a white dot when a reminder comes in; click him to read it. Leave the video and he's back. Coding apps such as VS Code and Terminal don't count as full screen (the list is `WORK_APPS` in `src/main/fullscreen.js`).
+- **Moves like a character.** On the desktop he climbs up from behind the edge he stands on: peeks over, looks around, grabs the edge, pulls himself up and step-hops onto it, slowly and gently. In full screen he rises calmly from the bottom edge of the screen. Going away to hide, he waves bye and sinks back down; just switching spots (or ducking out of a full-screen video), he slips down without the goodbye.
 - **Can stay out of sight.** Turn on "Hide until something is due" and Bit only pops up when he has something to tell you.
-- **Menu bar.** Next reminder at a glance, quick actions, and an "Open at login" toggle.
+- **Menu bar.** Next reminder, next class or due date, and the song that's playing at a glance, plus quick actions and an "Open at login" toggle.
+
+### Shortcuts
+
+| Keys | What it does |
+| --- | --- |
+| Option + Shift + B | Bring Bit up with the Ask tab open, even over a full-screen app |
+| Option + Shift + Space | Talk to Bit; press again to stop listening early |
 
 ## Getting started
 
@@ -41,7 +48,20 @@ npm start
 
 Bit appears in the bottom-right corner of your screen.
 
-To let Bit hide while a full-screen app is in front, macOS needs to allow it to read window states: **System Settings > Privacy & Security > Accessibility**, then turn on the app you started Bit from (Terminal, VS Code, or Bit itself once built). The menu bar icon links straight there.
+### Permissions
+
+macOS asks for each of these the first time Bit needs it. They apply to the app you run Bit from (Terminal or VS Code while developing, Bit itself once built), so a fresh build may ask again.
+
+| Permission | Why |
+| --- | --- |
+| Accessibility | See which app is in front and whether it is in full screen |
+| Automation: System Events, Google Chrome or Safari | Read the front browser tab, to tell a video site apart from other full-screen pages |
+| Automation: Spotify or Music | See whether music is playing, to groove along |
+| Microphone and Speech Recognition | Talk to Bit |
+
+Accessibility is under **System Settings > Privacy & Security > Accessibility**; the menu bar icon links straight there.
+
+### Using Bit
 
 - Drag Bit to move it. It remembers where you leave it.
 - Click Bit (or the **+** button) to open the panel and add reminders.
@@ -75,7 +95,13 @@ Build a standalone app:
 npm run dist
 ```
 
-The `.dmg` lands in `dist/`. The build is unsigned, so the first time you open it, right-click the app and choose **Open**.
+This builds the AI helper too. The `.dmg` lands in `dist/`, or copy the app straight into Applications:
+
+```bash
+rm -rf /Applications/Bit.app && cp -R dist/mac-arm64/Bit.app /Applications/
+```
+
+The build is unsigned, so the first time you open it, right-click the app and choose **Open**. To see its log, run `/Applications/Bit.app/Contents/MacOS/Bit` from a terminal.
 
 Run the tests:
 
@@ -98,6 +124,10 @@ Bit is an [Electron](https://www.electronjs.org/) app with a [three.js](https://
 **The assistant.** `bit-ai` (Swift) keeps one `LanguageModelSession` and reads one JSON request per line. Before each question, Bit adds a short summary of your schedule (`describeSchedule` in `assistant.js`), sized for the on-device model's small context window. The model can call two tools, `addReminder` and `startFocus`; the helper only describes the action, and the main process checks it before doing anything. Conversations reset after 10 quiet minutes, or when they outgrow the context window.
 
 **Connections.** `Connections` downloads each calendar feed every 15 minutes, expands repeating events (weekly class schedules) with a small iCalendar reader in `ical.js`, and checks every 30 seconds for heads-ups that are due. Each heads-up fires once and is skipped if it is more than 20 minutes late, so waking the laptop doesn't replay a day of alerts. Canvas assignments are recognized by their event IDs. GitHub is polled with `If-Modified-Since` at the interval GitHub asks for.
+
+**Full screen.** `fullscreen.js` asks System Events, about every 0.7 seconds, whether the front app has a window in full screen (the `AXFullScreen` attribute; window sizes can't tell on Macs with a notch). It waits for two matching answers before switching. `video.js` then decides whether a video is on: a video player app, a video site in the front browser tab (Chrome and Safari report the tab's title and address), or the front app keeping the display awake for playback. In full screen Bit's window never hides: it stays at the screen's edge and he sinks below it, because a window shown again over a full-screen app can briefly land in the wrong place.
+
+**Smooth entrances.** Whenever Bit's window has to appear or move to a new spot, it is invisible until the page reports that his starting pose has been drawn there, so an old frame never flashes up first.
 
 **Click-through.** The window ignores the mouse by default and forwards pointer movement to the page. The page raycasts against the robot and checks whether the pointer is over a control, and only then asks the main process to accept clicks.
 
