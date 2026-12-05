@@ -20,7 +20,10 @@ function run() {
   let bounds = null;
   let title = '';
   if (windows.length) {
-    try { title = windows[0].name() || ''; } catch (e) {}
+    // Browsers name the window after the page; some apps only answer one way.
+    try { title = windows[0].attributes.byName('AXTitle').value() || ''; } catch (e) {}
+    if (!title) { try { title = windows[0].name() || ''; } catch (e) {} }
+    if (!title) { try { title = windows[0].title() || ''; } catch (e) {} }
     try {
       const p = windows[0].position();
       const s = windows[0].size();
@@ -99,7 +102,8 @@ class FullscreenWatcher extends EventEmitter {
           this.refusals = 0;
           const work = WORK_APPS.includes(result.app);
           full = Boolean(result.full) && !work;
-          line = `front app: ${result.app} -> ${result.full ? (work ? 'full screen (work app, Bit stays)' : 'full screen') : 'normal'}`;
+          const title = result.title ? ` "${String(result.title).slice(0, 40)}"` : '';
+          line = `front app: ${result.app}${title} -> ${result.full ? (work ? 'full screen (work app, Bit stays)' : 'full screen') : 'normal'}`;
           this.emit('window', { app: result.app, bounds: result.bounds, title: result.title || '', full });
         } catch {
           line = `unexpected output: ${stdout.trim()}`;

@@ -1,11 +1,14 @@
 const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, screen, nativeImage, shell, safeStorage, globalShortcut, powerMonitor } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const { Store } = require('./store');
 const { Scheduler } = require('./scheduler');
 const { Connections } = require('./connections');
 const { distraction, nudgeText, briefing, dayKey } = require('./buddy');
 const { MusicWatcher } = require('./music');
-const { isWatching, readAssertions } = require('./video');
+const { isWatching, readAssertions, readBrowserTab } = require('./video');
+const { Weather } = require('./weather');
+const { BatteryWatcher } = require('./battery');
 const { Assistant, describeSchedule, helperCandidates, quickAnswer } = require('./assistant');
 const { FullscreenWatcher, SETTINGS_URL } = require('./fullscreen');
 
@@ -24,6 +27,7 @@ let store = null;
 let scheduler = null;
 let connections = null;
 let assistant = null;
+let weather = null;
 let dragTimer = null;
 let panelOpen = false;
 let hideTimer = null;
@@ -34,6 +38,7 @@ let leaveTimer = null;
 const LEAVE_MS = 1000;
 const QUIET_LEAVE_MS = 850;
 const PEEK_LEAVE_MS = 850;
+const PEEK_AFTER_MOVE = 3000;
 // Where Bit is: 'home' (his corner), 'perch' (on the front window) or 'peek'
 // (peeking over the bottom edge of a full-screen app).
 let mode = 'home';
@@ -42,22 +47,28 @@ let tween = null;
 let perchPausedUntil = 0;
 let lastWindow = null;
 // Full screen: Bit keeps peeking over the bottom edge, unless a video is
-// playing; then he stays away, except to show a waiting reminder or to give a
-// focus nudge. `peekUntil` is when such a short look ends.
+// playing; then he stays away, except while you move the mouse, to show a
+// waiting reminder, or to give a focus nudge. `peekUntil` is when such a
+// short look ends.
 let peekUntil = 0;
 let watching = false;
 let videoCheck = 0;
+let lastVideoLog = '';
 let peekOpen = false;
 let peekTimer = null;
 // Summoned: the shortcut (or a click while he peeks) brings Bit all the way
 // up with the Ask tab open, even over a full-screen app, until the panel closes.
 let summoned = false;
 const SUMMON_KEY = 'Alt+Shift+B';
+const TALK_KEY = 'Alt+Shift+Space';
+let listening = false;
+let speaker = null;
 const NUDGE_EVERY = 2 * 60 * 1000;
 let lastNudge = 0;
 let nudges = 0;
 let lastDistraction = null;
 const music = new MusicWatcher();
+const battery = new BatteryWatcher();
 let lastCursor = null;
 
 /**
@@ -71,22 +82,82 @@ function appear({ focus = false } = {}) {
   // Mid-move, the move itself decides whether he comes back up.
   if (moving) return;
   clearTimeout(leaveTimer);
-  const wasHidden = !win.isVisible() || leaving;
+  const wasHidden = !shown() || leaving;
   leaving = false;
-  if (!win.isVisible()) (focus ? win.show() : win.showInactive());
-  else if (focus) win.focus();
+  if (away) {
+    // Full screen: the window never left the screen's edge, so he just rises.
+    away = false;
+    if (focus) { app.focus({ steal: true }); win.focus(); }
+    startEntrance();
+    return;
+  }
+  if (!win.isVisible()) {
+    // Put the window exactly where he belongs before it shows, so he never
+    // appears somewhere else and slides into place (in full screen that
+    // looked like climbing out of thin air above the screen's edge).
+    const spot = spotFor(lastWindow);
+    if (spot && !panelOpen && !peekOpen) {
+      clearInterval(tween);
+      win.setBounds(spot.bounds);
+      setMode(spot.mode);
+    }
+    // Show the window invisible, and only fade it in once Bit has drawn his
+    // starting pose; otherwise the last frame from before (him standing, or
+    // stretched to an old size) flashes up first.
+    win.setOpacity(0);
+    focus ? win.show() : win.showInactive();
+    startEntrance();
+    return;
+  }
+  if (focus) win.focus();
   if (wasHidden) send('presence', { visible: true });
 }
 
+let revealToken = 0;
+let revealTimer = null;
+
+/**
+ * Given: a window that is invisible (opacity 0) at its final spot.
+ * Approach: tell the renderer to start the entrance and report back after it
+ * has drawn a frame; then make the window visible. If no answer comes (a
+ * busy renderer), show it anyway after a moment.
+ */
+function startEntrance() {
+  const token = ++revealToken;
+  send('presence', { visible: true, token });
+  clearTimeout(revealTimer);
+  revealTimer = setTimeout(() => reveal(token), 250);
+}
+
+function reveal(token) {
+  if (token !== revealToken || !win) return;
+  clearTimeout(revealTimer);
+  win.setOpacity(1);
+}
+
+/**
+ * In full screen Bit doesn't hide his window: he sinks below the screen's
+ * edge and the (now empty, click-through) window stays where it is. Hiding
+ * and showing a window over a full-screen app let macOS put it back
+ * somewhere else for a moment, so he sometimes appeared higher up.
+ */
+let away = false;
+
+/** Whether Bit is on screen (his window is shown and he isn't sunk away). */
+function shown() {
+  return Boolean(win && win.isVisible() && !away);
+}
+
 function vanish() {
-  if (!win.isVisible() || leaving || moving) return;
+  if (!shown() || leaving || moving) return;
   leaving = true;
   // Ducking out of a full-screen video is not a goodbye either.
   const wave = mode !== 'peek';
   send('presence', { visible: false, wave });
   leaveTimer = setTimeout(() => {
     leaving = false;
-    win.hide();
+    if (mode === 'peek' && fullscreen?.active) away = true;
+    else win.hide();
     updateTray();
   }, wave ? LEAVE_MS : mode === 'peek' ? PEEK_LEAVE_MS : QUIET_LEAVE_MS);
 }
@@ -157,7 +228,15 @@ function trackCursor() {
     if (!win || dragTimer) return;
     const c = screen.getCursorScreenPoint();
     const b = win.getBounds();
+    // During a full-screen video, moving the mouse brings Bit up to peek,
+    // like the player's own controls; he slips away 3 seconds after it stops.
+    const moved = lastCursor && Math.hypot(c.x - lastCursor.x, c.y - lastCursor.y) > 8;
     lastCursor = c;
+    if (moved && watching && fullscreen?.active && setting('peek', true)) {
+      const wasAway = Date.now() >= peekUntil;
+      peekUntil = Date.now() + PEEK_AFTER_MOVE;
+      if (wasAway) syncVisibility();
+    }
     const left = panelOpen && store.get('panelSide') === 'left';
     const centerX = mode === 'peek' ? b.x + b.width - PEEK.width / 2 : left ? b.x + PET.width / 2 : b.x + b.width - PET.width / 2;
     const headY = mode === 'peek' ? b.y + b.height - 45 : b.y + b.height - 130;
@@ -180,7 +259,10 @@ const setting = (key, fallback) => (store.get('settings')[key] ?? fallback);
 function spotFor(info) {
   if (info && SELF.includes(info.app)) return null;
   const home = { mode: 'home', bounds: startBounds() };
-  if (fullscreen?.active) {
+  // The watcher waits for two matching checks before it calls full screen
+  // on or off. Use the latest raw check too, so in that gap Bit doesn't pick
+  // a desktop spot (higher up, with a climb) over a full-screen video.
+  if (fullscreen?.active || info?.full) {
     const wb = info?.bounds;
     const display = wb ? screen.getDisplayMatching({ x: wb.x, y: wb.y, width: wb.w, height: wb.h }) : screen.getPrimaryDisplay();
     const { x, y, width, height } = display.bounds;
@@ -201,6 +283,7 @@ function spotFor(info) {
 
 function setMode(next) {
   if (next === mode) return;
+  console.log(`[bit] spot: ${mode} -> ${next}`);
   mode = next;
   send('mode', mode);
 }
@@ -217,12 +300,18 @@ function moveTo(spot) {
   const t = spot.bounds;
   const far = Math.hypot(t.x - b.x, t.y - b.y);
   if (spot.mode === mode && far < 3 && t.height === b.height) return;
-  if (!win.isVisible() || leaving) {
+  if (!shown() || leaving) {
+    // Out of sight (or sinking): move straight there. An empty, sunk window
+    // is invisible anyway, so nothing can be seen sliding or flashing.
+    clearInterval(tween);
+    if (away) win.setOpacity(0);
     win.setBounds(t);
     setMode(spot.mode);
     return;
   }
-  if (spot.mode === mode && far < 500) {
+  // Gliding follows a window you drag around. The screen's edge doesn't
+  // move, so a peek spot is never glided to: he'd visibly slide into place.
+  if (spot.mode === mode && far < 500 && spot.mode !== 'peek') {
     glide(t);
     return;
   }
@@ -235,9 +324,13 @@ function moveTo(spot) {
     moving = false;
     if (!win) return;
     const now = spotFor(lastWindow) || spot;
+    // Resize and move while invisible, so the old frame never shows stretched
+    // at the new spot; he appears once he's drawn there (startEntrance).
+    win.setOpacity(0);
     win.setBounds(now.bounds);
     setMode(now.mode);
-    if (shouldShow()) send('presence', { visible: true });
+    if (shouldShow()) startEntrance();
+    else if (now.mode === 'peek' && fullscreen?.active) { away = true; win.setOpacity(1); updateTray(); }
     else { win.hide(); updateTray(); }
     syncVisibility();
   }, QUIET_LEAVE_MS);
@@ -278,7 +371,7 @@ function syncVisibility() {
   clearTimeout(hideTimer);
   if (!win) return;
   if (summoned) {
-    if (!win.isVisible() || leaving) appear();
+    if (!shown() || leaving) appear();
     return;
   }
   // A full-screen app. With peeking off Bit waits it out. With it on, he
@@ -289,7 +382,7 @@ function syncVisibility() {
     clearTimeout(peekTimer);
     const wanted = setting('peek', true) && (!watching || scheduler.pending || peekOpen || Date.now() < peekUntil);
     if (wanted) {
-      if (!win.isVisible() || leaving) appear();
+      if (!shown() || leaving) appear();
       if (watching && !scheduler.pending && !peekOpen) peekTimer = setTimeout(syncVisibility, Math.max(0, peekUntil - Date.now()) + 50);
     } else {
       vanish();
@@ -297,16 +390,16 @@ function syncVisibility() {
     return;
   }
   if (!autoHide()) {
-    if ((!win.isVisible() || leaving) && !hiddenByUser) appear();
+    if ((!shown() || leaving) && !hiddenByUser) appear();
     return;
   }
   if (scheduler.pending) {
-    if (!win.isVisible() || leaving) appear();
+    if (!shown() || leaving) appear();
     return;
   }
   if (panelOpen || dragTimer) return;
   hideTimer = setTimeout(() => {
-    if (autoHide() && !scheduler.pending && !panelOpen && win.isVisible()) vanish();
+    if (autoHide() && !scheduler.pending && !panelOpen && shown()) vanish();
   }, 3000);
 }
 
@@ -380,8 +473,46 @@ function checkFocus(info) {
   lastNudge = now;
   const mins = Math.ceil((scheduler.focusUntil - now) / 60000);
   if (fullscreen?.active) { peekUntil = now + 6000; syncVisibility(); }
-  else if (!win.isVisible() && !hiddenByUser) appear();
+  else if (!shown() && !hiddenByUser) appear();
   send('nudge', { text: nudgeText(what, mins, nudges++) });
+}
+
+/**
+ * Given: the talk shortcut, or the microphone button.
+ * Approach: bring Bit up with the Ask tab open and start listening; a
+ * second press stops early. What he hears goes to the panel, which asks
+ * the question and then has the answer read out (speak below).
+ */
+function talk() {
+  if (listening) { assistant.stopListening(); return; }
+  stopSpeaking();
+  summon();
+  if (!assistant.listen()) {
+    send('voice', { type: 'listenError', message: assistant.status.reason || 'Build the AI helper first: npm run build:ai' });
+    return;
+  }
+  listening = true;
+}
+
+/**
+ * Given: an answer to read out.
+ * Approach: macOS's own `say`, with the voice chosen in System Settings >
+ * Accessibility > Spoken Content. Bullets and symbols are smoothed into
+ * pauses so it reads naturally. Only one answer plays at a time.
+ */
+function speak(text) {
+  stopSpeaking();
+  const clean = String(text || '').replace(/•/g, '').replace(/\n+/g, '. ').replace(/[*_#`]/g, '').slice(0, 600);
+  if (!clean.trim()) return;
+  speaker = require('child_process').execFile('say', [clean], () => {
+    speaker = null;
+    send('voice', { type: 'spoken' });
+  });
+  send('voice', { type: 'speaking' });
+}
+
+function stopSpeaking() {
+  if (speaker) { speaker.kill(); speaker = null; }
 }
 
 /**
@@ -400,7 +531,15 @@ async function checkVideo(info) {
   if (!now) {
     if (Date.now() - videoCheck < 2000) return;
     videoCheck = Date.now();
-    now = isWatching(info, await readAssertions());
+    const [locks, tab] = await Promise.all([readAssertions(), readBrowserTab(info.app)]);
+    const page = { ...info, title: tab.title || info.title, url: tab.url || '' };
+    now = isWatching(page, locks);
+    // What the check saw, logged when it changes, for when a video isn't caught.
+    const awake = locks.filter((a) => a.type === 'PreventUserIdleDisplaySleep').map((a) => `${a.proc} (${a.label})`);
+    let host = '';
+    try { host = page.url ? new URL(page.url).hostname : ''; } catch {}
+    const seen = `video check: ${info.app} "${(page.title || '').slice(0, 40)}"${host ? ` on ${host}` : ''}, keeping the screen awake: ${awake.join(', ') || 'nothing'}`;
+    if (seen !== lastVideoLog) { lastVideoLog = seen; console.log(`[bit] ${seen}`); }
   }
   if (now !== watching) {
     watching = now;
@@ -419,9 +558,38 @@ async function maybeBrief() {
   const now = new Date();
   if (!setting('briefing', true) || store.get('lastBriefing') === dayKey() || now.getHours() < 5 || now.getHours() >= 17) return;
   store.set('lastBriefing', dayKey());
-  await connections.syncFeeds();
-  const b = briefing(fullState());
-  if (b) scheduler.enqueue({ kind: 'briefing', label: b.label, text: b.text, key: `briefing:${dayKey()}` });
+  await Promise.all([connections.syncFeeds(), weather.refresh()]);
+  const state = fullState();
+  const b = briefing(state);
+  // Weather for when you head out: the first class if there is one, else now.
+  const first = firstEventToday(state.upcoming);
+  const w = setting('weather', true) ? weather.adviceAt(first ? first.start : Date.now()) : null;
+  const label = b?.label || (now.getHours() < 12 ? 'Good morning' : 'Good afternoon');
+  const text = [b?.text, w?.text].filter(Boolean).join(' ');
+  if (text) scheduler.enqueue({ kind: 'briefing', label, text, key: `briefing:${dayKey()}` });
+}
+
+function firstEventToday(upcoming = []) {
+  const end = new Date();
+  end.setHours(23, 59, 59, 999);
+  return upcoming.find((i) => i.kind !== 'due' && !i.allDay && i.start > Date.now() && i.start <= end.getTime()) || null;
+}
+
+/**
+ * Given: today's calendar and the forecast, checked every minute.
+ * Approach: about half an hour before the day's first class or event, if
+ * the weather calls for something (a jacket, an umbrella, boots), say so.
+ * Once a day.
+ */
+function checkWeatherNudge() {
+  if (!setting('weather', true) || store.get('lastWeatherNudge') === dayKey()) return;
+  const first = firstEventToday(connections.snapshot().upcoming);
+  if (!first) return;
+  const until = first.start - Date.now();
+  if (until > 40 * 60000 || until < 15 * 60000) return;
+  store.set('lastWeatherNudge', dayKey());
+  const w = weather.adviceAt(first.start);
+  if (w?.tips) scheduler.enqueue({ kind: 'weather', label: 'Weather', text: `Before ${first.title}: ${w.text}`, key: `weather:${dayKey()}` });
 }
 
 function notify({ text, label }) {
@@ -430,7 +598,37 @@ function notify({ text, label }) {
 
 /** Everything the panel shows: reminders, settings, connections and where Bit is. */
 function fullState() {
-  return { ...scheduler.snapshot(), ...connections.snapshot(), ai: assistant.status, music: music.state, mode };
+  return { ...scheduler.snapshot(), ...connections.snapshot(), ai: assistant?.status, music: music.state, weather: weather?.snapshot() ?? null, battery: battery.state, mode };
+}
+
+/**
+ * Given: data saved while the app was briefly named Pulse.
+ * Approach: if a pulse.json (from the installed Pulse app or a dev run) is
+ * newer than bit.json, bring its reminders, settings and calendar links back
+ * into bit.json. Keep bit.json's own GitHub token, since a token saved by
+ * Pulse was encrypted with Pulse's keychain key and can't be read here.
+ * Runs once.
+ */
+function migrateOldData() {
+  const target = path.join(app.getPath('userData'), 'bit.json');
+  const appData = app.getPath('appData');
+  const newest = (files) => files.filter((p) => fs.existsSync(p))
+    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+  const pulse = newest(['Pulse', 'pulse'].map((dir) => path.join(appData, dir, 'pulse.json')));
+  if (!pulse) return;
+  try {
+    const mine = fs.existsSync(target) ? JSON.parse(fs.readFileSync(target, 'utf8')) : {};
+    if (mine.fromPulse) return;
+    if (fs.existsSync(target) && fs.statSync(target).mtimeMs >= fs.statSync(pulse).mtimeMs) return;
+    const data = JSON.parse(fs.readFileSync(pulse, 'utf8'));
+    data.githubToken = mine.githubToken || null;
+    data.fromPulse = true;
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, JSON.stringify(data, null, 2));
+    console.log(`[bit] brought back settings from ${pulse}`);
+  } catch (err) {
+    console.log('[bit] could not bring back settings:', err.message);
+  }
 }
 
 /**
@@ -462,7 +660,7 @@ function updateTray() {
   const next = reminders[0];
   const soon = connections.snapshot().upcoming.find((i) => i.start > Date.now() && !i.allDay);
   const focusing = focusUntil > Date.now();
-  const visible = Boolean(win && win.isVisible() && !leaving);
+  const visible = Boolean(shown() && !leaving);
   tray.setToolTip(next ? `Next: ${next.text}` : 'Bit');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: next ? `Next: ${next.text.slice(0, 40)} (${formatWhen(next.snooze || next.at)})` : 'No reminders yet', enabled: false },
@@ -470,6 +668,7 @@ function updateTray() {
     ...(music.state.playing ? [{ label: `♪ ${music.state.track} · ${music.state.artist}`.slice(0, 60), enabled: false }] : []),
     { type: 'separator' },
     { label: 'Ask Bit…', accelerator: SUMMON_KEY, click: () => summon() },
+    { label: 'Talk to Bit', accelerator: TALK_KEY, click: () => talk() },
     { label: 'Add reminder…', click: () => { hiddenByUser = false; appear({ focus: true }); send('open-panel', 'remind'); } },
     { label: focusing ? 'Stop focus' : 'Start 25-min focus', click: () => scheduler.toggleFocus() },
     { type: 'separator' },
@@ -495,7 +694,7 @@ function registerIpc() {
   ipcMain.on('alert:snooze', () => scheduler.snooze());
   ipcMain.on('focus:toggle', (_e, minutes) => scheduler.toggleFocus(Number(minutes) || 25));
   ipcMain.on('settings:set', (_e, { key, value }) => {
-    if (['water', 'stretch', 'headphones', 'autoHide', 'perch', 'peek', 'classes', 'canvas', 'briefing', 'focusBuddy', 'music'].includes(key)) {
+    if (['water', 'stretch', 'headphones', 'autoHide', 'perch', 'peek', 'classes', 'canvas', 'briefing', 'focusBuddy', 'music', 'speakAnswers', 'weather', 'battery'].includes(key)) {
       scheduler.setSetting(key, Boolean(value));
       if (key === 'perch' || key === 'peek') { syncVisibility(); relocate(); }
     }
@@ -513,6 +712,11 @@ function registerIpc() {
   });
   ipcMain.on('ai:reset', () => assistant.reset());
   ipcMain.on('summon', () => summon());
+  ipcMain.on('presence:drawn', (_e, token) => reveal(token));
+  ipcMain.on('weather:city', (_e, city) => weather.setCity(String(city || '').slice(0, 80)));
+  ipcMain.on('voice:talk', () => talk());
+  ipcMain.on('voice:speak', (_e, text) => { if (setting('speakAnswers', true)) speak(text); });
+  ipcMain.on('voice:quiet', () => stopSpeaking());
   ipcMain.on('link:open', (_e, url) => {
     if (/^https:\/\//.test(String(url))) shell.openExternal(String(url));
   });
@@ -555,6 +759,7 @@ function registerIpc() {
 
 app.whenReady().then(() => {
   if (process.platform === 'darwin') app.dock.hide();
+  migrateOldData();
   store = new Store(path.join(app.getPath('userData'), 'bit.json'), {
     reminders: [],
     settings: { water: false, stretch: false, headphones: true, autoHide: false, perch: true, peek: true },
@@ -579,6 +784,10 @@ app.whenReady().then(() => {
   assistant = new Assistant(helperCandidates(path.join(__dirname, '..', '..'), app.isPackaged ? process.resourcesPath : null));
   assistant.on('status', () => send('state', fullState()));
   assistant.on('reply', (reply) => send('ai', reply));
+  assistant.on('voice', (msg) => {
+    if (msg.type === 'listenError' || (msg.type === 'heard' && msg.final)) listening = false;
+    send('voice', msg);
+  });
   assistant.on('error', ({ id, message }) => send('ai', { id, error: message, done: true }));
   assistant.on('action', (action) => {
     // The model only proposes actions; check them before doing anything.
@@ -617,13 +826,37 @@ app.whenReady().then(() => {
   scheduler.on('change', syncMusic);
   syncMusic();
 
+  // Weather in °F in the US, °C elsewhere.
+  weather = new Weather(store, app.getLocaleCountryCode() === 'US' ? 'fahrenheit' : 'celsius', (url, opts) => require('electron').net.fetch(url, opts));
+  weather.on('change', () => send('state', fullState()));
+  weather.start();
+  setInterval(checkWeatherNudge, 60000);
+
+  // Battery: a worried look and a plea at 15% and 5%, thanks when plugged in.
+  battery.on('change', () => send('state', fullState()));
+  battery.on('event', ({ type, percent }) => {
+    if (!setting('battery', true)) return;
+    if (type === 'thanks') {
+      if (scheduler.pending?.kind === 'battery') scheduler.done();
+      if (!shown() && !hiddenByUser) appear();
+      send('nudge', { text: 'Ahh, thank you! Charging up.', face: 'love' });
+      return;
+    }
+    const text = type === 'critical'
+      ? `Only ${percent}% left! Plug in now or your Mac will go to sleep.`
+      : `I'm down to ${percent}% battery. Could you plug in the charger?`;
+    scheduler.enqueue({ kind: 'battery', label: 'Battery low', text, key: `battery:${type}:${Date.now()}`, urgent: true });
+  });
+  battery.start();
+
   // Give the calendars a moment to load before the day's briefing.
   setTimeout(maybeBrief, 15000);
   for (const event of ['resume', 'unlock-screen']) powerMonitor.on(event, () => setTimeout(maybeBrief, 15000));
+  if (!globalShortcut.register(TALK_KEY, talk)) console.log(`[bit] could not register ${TALK_KEY}; another app is using it`);
   if (!globalShortcut.register(SUMMON_KEY, summon)) console.log(`[bit] could not register ${SUMMON_KEY}; another app is using it`);
 });
 
 app.on('second-instance', () => { hiddenByUser = false; if (win) appear(); syncVisibility(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
-app.on('before-quit', () => { music.stop(); scheduler?.stop(); connections?.stop(); assistant?.stop(); fullscreen?.stop(); store?.flush(); });
+app.on('before-quit', () => { music.stop(); stopSpeaking(); weather?.stop(); battery.stop(); scheduler?.stop(); connections?.stop(); assistant?.stop(); fullscreen?.stop(); store?.flush(); });
 app.on('window-all-closed', () => app.quit());

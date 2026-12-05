@@ -13,7 +13,8 @@ const IDLE_RESET = 10 * 60 * 1000;
  * Approach: start it once, send one JSON request per line, and turn its JSON
  * lines back into events. Restart it if it exits, at most a few times.
  * Emits 'status' ({ state: 'missing' | 'checking' | 'ready' | 'unavailable', reason }),
- * 'reply' ({ id, text, done }), 'error' ({ id, message }) and 'action'.
+ * 'reply' ({ id, text, done }), 'error' ({ id, message }), 'action' and
+ * 'voice' (listening, level, heard and listenError messages).
  */
 class Assistant extends EventEmitter {
   constructor(candidates) {
@@ -76,6 +77,12 @@ class Assistant extends EventEmitter {
       case 'done': this.emit('reply', { id: msg.id, text: msg.text, done: true }); break;
       case 'error': this.emit('error', { id: msg.id, message: msg.message }); break;
       case 'action': this.emit('action', msg); break;
+      case 'listening':
+      case 'level':
+      case 'heard':
+      case 'listenError':
+        this.emit('voice', msg);
+        break;
       default:
     }
   }
@@ -97,6 +104,15 @@ class Assistant extends EventEmitter {
 
   reset() {
     this.send({ type: 'reset' });
+  }
+
+  /** Starts the microphone; returns false if the helper isn't running. */
+  listen() {
+    return this.send({ type: 'listen' });
+  }
+
+  stopListening() {
+    this.send({ type: 'stopListening' });
   }
 }
 

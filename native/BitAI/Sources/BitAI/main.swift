@@ -8,6 +8,7 @@ import FoundationModels
  *   {"id":"1","type":"status"}
  *   {"id":"2","type":"ask","text":"What's due this week?","context":"Now: ..."}
  *   {"type":"reset"}
+ *   {"type":"listen"} / {"type":"stopListening"}   see Listener.swift
  * Approach: keep one LanguageModelSession so follow-up questions have the
  * conversation, stream each answer back as JSON lines on stdout, and let the
  * model call two tools (add a reminder, start a focus session). Tools only
@@ -192,7 +193,7 @@ func explain(_ error: Error) -> String {
         case .assetsUnavailable:
             return "Apple Intelligence is still getting ready. Try again in a little while."
         case .rateLimited:
-            return "I'm a bit busy. Try again in a moment."
+            return "I'm a little busy. Try again in a moment."
         default:
             break
         }
@@ -269,6 +270,10 @@ for try await line in FileHandle.standardInput.bytes.lines {
         } else {
             emit(["id": id, "type": "status", "available": true])
         }
+    case "listen":
+        listener.start()
+    case "stopListening":
+        listener.stop()
     case "reset":
         session = freshSession()
     case "ask":

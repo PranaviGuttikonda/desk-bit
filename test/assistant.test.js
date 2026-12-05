@@ -4,6 +4,8 @@ const path = require('path');
 const { Assistant, describeSchedule } = require('../src/main/assistant');
 
 const FAKE = path.join(__dirname, '..', 'native', 'fake-bit-ai.js');
+// Copies of the repo don't always keep the executable bit, so set it here.
+require('fs').chmodSync(FAKE, 0o755);
 const HOUR = 3600e3;
 
 function waitFor(emitter, event, check = () => true) {

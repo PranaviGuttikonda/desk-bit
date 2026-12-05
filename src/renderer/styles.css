@@ -192,6 +192,9 @@ body.peek .toast, body.open .toast { display: none; }
 .msg.bit.error { color: #d0453b; }
 .msg .did { display: block; margin-top: 4px; font-size: 11px; font-weight: 700; color: var(--accent); }
 #aiIdeas button { font-size: 12px; }
+.mic { flex: none; display: grid; place-items: center; width: 34px; padding: 0; }
+.mic.on { background: #d0453b; border-color: #d0453b; color: #fff; animation: mic 1.2s ease-in-out infinite; }
+@keyframes mic { 50% { box-shadow: 0 0 0 5px rgba(208, 69, 59, 0.25); } }
 button.link { align-self: center; border: 0; background: none; color: var(--accent); font-size: 12px; cursor: pointer; min-height: 0; padding: 2px 6px; }
 
 /* Connect tab */

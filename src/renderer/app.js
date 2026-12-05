@@ -103,7 +103,7 @@ requestAnimationFrame(frame);
 /* ---------- state from the main process ---------- */
 
 let state = { reminders: [], settings: {}, focusUntil: 0, pending: null, feeds: [], upcoming: [], github: {} };
-const KIND_LABEL = { reminder: 'Reminder', water: 'Break', stretch: 'Break', focusdone: 'Focus', class: 'Coming up', due: 'Due soon', github: 'GitHub', briefing: 'Today' };
+const KIND_LABEL = { reminder: 'Reminder', water: 'Break', stretch: 'Break', focusdone: 'Focus', class: 'Coming up', due: 'Due soon', github: 'GitHub', briefing: 'Today', weather: 'Weather', battery: 'Battery' };
 
 // Focus and alerts come from the main process; everything else is Bit's own
 // behavior (sleepiness, reactions, idle acts) in behavior.js.
@@ -130,6 +130,14 @@ function applyState(s) {
   $('sPeek').checked = s.settings.peek !== false;
   $('sBriefing').checked = s.settings.briefing !== false;
   $('sMusic').checked = s.settings.music !== false;
+  $('sSpeak').checked = s.settings.speakAnswers !== false;
+  $('sWeather').checked = s.settings.weather !== false;
+  $('sBattery').checked = s.settings.battery !== false;
+  const w = s.weather;
+  const place = w?.place ? `${w.place.name}${w.place.region ? `, ${w.place.region}` : ''}` : '';
+  if (document.activeElement !== $('cityText')) $('cityText').value = w?.place?.name || '';
+  $('cityStatus').classList.toggle('bad', Boolean(w?.error));
+  $('cityStatus').textContent = w?.error || (place ? `${place}${w.now ? `: ${w.now.temp}° now` : ''}` : 'Add your city for weather tips before your first class.');
   animator.setVibing(Boolean(s.music?.playing) && s.settings.music !== false);
   if (s.music?.playing) behavior.keepAwake();
   $('sFocusBuddy').checked = s.settings.focusBuddy !== false;
@@ -282,7 +290,12 @@ api.onCursor(({ dx, dy }) => {
 api.onMode(setMode);
 api.onOpenPanel((tab) => { if (!panelOpen) setPanel(true); if (tab) showTab(tab); });
 api.onPanelSide((side) => document.body.classList.toggle('side-left', side === 'left'));
-api.onPresence(({ visible, wave }) => animator.setPresence(visible, { wave: wave !== false }));
+api.onPresence(({ visible, wave, token }) => {
+  animator.setPresence(visible, { wave: wave !== false });
+  // Tell the main process once the starting pose has been drawn, so the
+  // window is only made visible after that (see startEntrance in main.js).
+  if (token) requestAnimationFrame(() => requestAnimationFrame(() => api.drawn(token)));
+});
 api.getState().then((s) => { applyState(s); if (s.mode) setMode(s.mode); });
 setInterval(() => {
   // Music playing counts as being around: no dozing off mid-song.
@@ -360,6 +373,7 @@ function showTab(name) {
 
 function setPanel(open) {
   panelOpen = open;
+  if (!open) api.quiet();
   document.body.classList.toggle('open', open);
   if (!open) document.body.classList.remove('side-left');
   api.setPanel(open);
@@ -410,6 +424,16 @@ $('sAutoHide').addEventListener('change', (e) => api.setSetting('autoHide', e.ta
 $('sPerch').addEventListener('change', (e) => api.setSetting('perch', e.target.checked));
 $('sPeek').addEventListener('change', (e) => api.setSetting('peek', e.target.checked));
 $('sMusic').addEventListener('change', (e) => api.setSetting('music', e.target.checked));
+$('sSpeak').addEventListener('change', (e) => api.setSetting('speakAnswers', e.target.checked));
+$('sWeather').addEventListener('change', (e) => api.setSetting('weather', e.target.checked));
+$('sBattery').addEventListener('change', (e) => api.setSetting('battery', e.target.checked));
+$('cityForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  $('cityStatus').classList.remove('bad');
+  $('cityStatus').textContent = 'Looking it up…';
+  api.setCity($('cityText').value);
+  $('cityText').blur();
+});
 $('sBriefing').addEventListener('change', (e) => api.setSetting('briefing', e.target.checked));
 $('sFocusBuddy').addEventListener('change', (e) => api.setSetting('focusBuddy', e.target.checked));
 
@@ -417,10 +441,15 @@ $('sFocusBuddy').addEventListener('change', (e) => api.setSetting('focusBuddy', 
 
 let toastTimer = null;
 
+// Low battery and not charging: a worried look every so often until it's plugged in.
+setInterval(() => {
+  if (state.battery?.low && state.settings.battery !== false && !state.pending) animator.express('worried', 3000);
+}, 20000);
+
 /** Given: a nudge from the main process. Approach: a stern look, a little head shake and a short line that fades on its own. */
-api.onNudge(({ text }) => {
-  animator.express('stern', 3500);
-  if (mode !== 'peek') animator.gesture('shake', 900);
+api.onNudge(({ text, face = 'stern' }) => {
+  animator.express(face, 3500);
+  if (mode !== 'peek') animator.gesture(face === 'stern' ? 'shake' : 'bounce', 900);
   const toast = $('toast');
   toast.textContent = text;
   toast.hidden = !!state.pending;
@@ -544,11 +573,11 @@ function renderChat() {
  * Approach: show it right away with a placeholder answer, let Bit "think" on
  * his screen, and fill the answer in as it streams back.
  */
-async function ask(text) {
+async function ask(text, { spoken = false } = {}) {
   const question = text.trim();
   if (!question || asking) return;
   chat.push({ role: 'user', text: question });
-  const reply = { role: 'bit', text: 'Thinking…', pending: true, did: [] };
+  const reply = { role: 'bit', text: 'Thinking…', pending: true, did: [], spoken };
   chat.push(reply);
   asking = reply;
   renderChat();
@@ -567,9 +596,59 @@ function finish(reply, text, error = false) {
   if (asking === reply) asking = null;
   animator.setThinking(false);
   if (!error) animator.express('happy', 1200);
+  // Asked out loud, answered out loud.
+  if (reply.spoken && !error) api.speak(reply.text);
   renderChat();
   renderAiStatus();
 }
+
+/* ---------- voice ---------- */
+
+const PLACEHOLDER = 'Ask Bit anything…';
+
+/**
+ * Given: messages about listening and speaking from the main process.
+ * Approach: show what Bit hears in the box as you talk, light up the mic
+ * button, and give him a listening face; when you stop, ask the question.
+ */
+api.onVoice((msg) => {
+  const box = $('askText');
+  switch (msg.type) {
+    case 'listening':
+      box.value = '';
+      box.placeholder = 'Listening…';
+      $('askMic').classList.add('on');
+      animator.setListening(true);
+      break;
+    case 'level':
+      animator.setLevel(msg.value);
+      break;
+    case 'heard':
+      box.value = msg.text;
+      if (!msg.final) break;
+      $('askMic').classList.remove('on');
+      animator.setListening(false);
+      box.placeholder = msg.text ? PLACEHOLDER : "Didn't catch that. Try again?";
+      if (msg.text) { box.value = ''; ask(msg.text, { spoken: true }); }
+      break;
+    case 'listenError':
+      $('askMic').classList.remove('on');
+      animator.setListening(false);
+      box.placeholder = PLACEHOLDER;
+      chat.push({ role: 'bit', text: msg.message, error: true });
+      renderChat();
+      break;
+    case 'speaking':
+      animator.setSpeaking(true);
+      break;
+    case 'spoken':
+      animator.setSpeaking(false);
+      break;
+    default:
+  }
+});
+
+$('askMic').addEventListener('click', () => api.talk());
 
 api.onAI((msg) => {
   const reply = byId.get(msg.id);

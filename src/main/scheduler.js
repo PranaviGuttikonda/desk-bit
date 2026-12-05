@@ -72,14 +72,15 @@ class Scheduler extends EventEmitter {
       this.raise({ kind: 'reminder', text: reminder.text, ref: reminder.id });
       return;
     }
-    if (this.focusUntil) return;
-
-    const i = this.queue.findIndex((a) => (a.at || 0) <= now);
+    // Urgent alerts (a dying battery) don't wait for a focus session to end.
+    const i = this.queue.findIndex((a) => (a.at || 0) <= now && (a.urgent || !this.focusUntil));
+    if (i < 0 && this.focusUntil) return;
     if (i >= 0) {
       const [alert] = this.queue.splice(i, 1);
       this.raise(alert);
       return;
     }
+    if (this.focusUntil) return;
 
     const settings = this.store.get('settings');
     if (settings.water && now - this.store.get('lastWater') >= WATER_EVERY) {

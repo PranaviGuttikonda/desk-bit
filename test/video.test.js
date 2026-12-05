@@ -23,6 +23,11 @@ test('video players and video sites count right away', () => {
   assert.equal(isWatching({ app: 'Safari', title: 'Stranger Things | Netflix' }), true);
 });
 
+test('a video site counts by its address, even paused', () => {
+  assert.equal(isWatching({ app: 'Google Chrome', title: '', url: 'https://www.netflix.com/watch/81234567' }), true);
+  assert.equal(isWatching({ app: 'Safari', title: '', url: 'https://canvas.northeastern.edu/courses/1' }), false);
+});
+
 test('a playing video in the front browser counts, wherever it is', () => {
   const list = parseAssertions(PMSET);
   assert.equal(isWatching({ app: 'Google Chrome', title: 'Lecture 12 - Panopto' }, list), true);

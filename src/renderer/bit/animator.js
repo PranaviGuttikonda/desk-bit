@@ -35,12 +35,29 @@ export class Animator {
       gesture: null, gestureStart: 0, gestureMs: 1, gestureDir: 1,
       thinking: false,
       vibing: false, vibe: 0,
+      listening: false, speaking: false, level: 0,
     };
   }
 
   /** Grooves along while music plays: head nods on the beat, a little sway and notes on the screen. */
   setVibing(on) {
     this.st.vibing = on;
+  }
+
+  /** Listening face: sound bars on his screen that follow your voice. */
+  setListening(on) {
+    this.st.listening = on;
+    if (!on) this.st.level = 0;
+  }
+
+  /** Given: microphone loudness 0..1. */
+  setLevel(value) {
+    this.st.level = value;
+  }
+
+  /** Speaking face: the bars move on their own while he reads an answer out. */
+  setSpeaking(on) {
+    this.st.speaking = on;
   }
 
   /** Shows thinking dots on the screen while the assistant works on an answer. */

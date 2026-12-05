@@ -33,6 +33,37 @@ const icons = {
     cx.bezierCurveTo(mx - 66, my - 6, mx - 26, my - 46, mx, my - 86);
     cx.fill();
   },
+  // A cloud with falling drops: weather to dress for.
+  weather(cx, mx, my, n) {
+    cx.save(); cx.translate(mx, my); cx.scale(1.6, 1.6); cx.translate(-mx, -my);
+    cx.fillStyle = WHITE;
+    cx.beginPath();
+    cx.arc(mx - 40, my - 10, 34, Math.PI * 0.5, Math.PI * 1.5);
+    cx.arc(mx - 4, my - 38, 44, Math.PI, Math.PI * 2);
+    cx.arc(mx + 44, my - 8, 32, Math.PI * 1.5, Math.PI * 0.5);
+    cx.closePath();
+    cx.fill();
+    cx.fillStyle = '#7CC8FF';
+    for (let i = 0; i < 3; i++) {
+      const fall = ((n * 1.2 + i * 0.33) % 1) * 46;
+      cx.beginPath(); cx.arc(mx - 34 + i * 34, my + 44 + fall, 9, 0, Math.PI * 2); cx.fill();
+    }
+    cx.fillStyle = WHITE;
+    cx.restore();
+  },
+  // A battery running low: please plug me in.
+  battery(cx, mx, my, n) {
+    cx.save(); cx.translate(mx, my); cx.scale(1.6, 1.6); cx.translate(-mx, -my);
+    cx.lineWidth = 14;
+    roundRect(cx, mx - 78, my - 40, 140, 80, 16); cx.stroke();
+    roundRect(cx, mx + 68, my - 16, 14, 32, 5); cx.fill();
+    cx.globalAlpha = 0.55 + 0.45 * Math.sin(n * 9);
+    cx.fillStyle = '#FF6B5E';
+    roundRect(cx, mx - 64, my - 26, 26, 52, 6); cx.fill();
+    cx.globalAlpha = 1;
+    cx.fillStyle = WHITE;
+    cx.restore();
+  },
   // A rising sun: the day's briefing.
   briefing(cx, mx, my, n) {
     const y = my + 40;
@@ -128,6 +159,28 @@ function arcEye(cx, x, my, up = true) {
 
 // Short-lived expressions the behavior layer picks (see behavior.js).
 const expressions = {
+  // Worried: small eyes under brows raised in the middle, and a drop of sweat.
+  worried(cx, { lx, rx, my, now, W }) {
+    roundRect(cx, lx + 12, my - 18, EYE_W - 24, 56, 20); cx.fill();
+    roundRect(cx, rx + 12, my - 18, EYE_W - 24, 56, 20); cx.fill();
+    cx.lineWidth = 14;
+    cx.beginPath();
+    cx.moveTo(lx - 2, my - 40); cx.lineTo(lx + EYE_W, my - 60);
+    cx.moveTo(rx, my - 60); cx.lineTo(rx + EYE_W + 2, my - 40);
+    cx.stroke();
+    const drip = (now / 1400) % 1;
+    cx.fillStyle = '#7CC8FF';
+    cx.globalAlpha = 1 - drip * 0.6;
+    const x = W - 78;
+    const y = my - 54 + drip * 30;
+    cx.beginPath();
+    cx.moveTo(x, y - 20);
+    cx.quadraticCurveTo(x + 14, y, x, y + 12);
+    cx.quadraticCurveTo(x - 14, y, x, y - 20);
+    cx.fill();
+    cx.globalAlpha = 1;
+    cx.fillStyle = WHITE;
+  },
   // Unimpressed: flat, half-closed eyes under brows that slope down to the middle.
   stern(cx, { lx, rx, my }) {
     roundRect(cx, lx, my - 8, EYE_W, 40, 18); cx.fill();
@@ -277,6 +330,18 @@ export function drawFace(face, st, now, n) {
       cx.beginPath(); cx.arc(W - 57, 116, 11, 0, Math.PI * 2); cx.fill();
       cx.globalAlpha = 1;
     }
+  }
+  // Listening or speaking: a little equalizer under his eyes.
+  if ((st.listening || st.speaking) && !st.thinking) {
+    for (let i = 0; i < 5; i++) {
+      const wave = 0.5 + 0.5 * Math.sin(now / 110 + i * 1.3);
+      const amount = st.listening ? 0.15 + st.level * (0.55 + 0.45 * wave) : 0.25 + 0.75 * wave * (0.6 + 0.4 * Math.sin(now / 370));
+      const h = 14 + amount * 62;
+      roundRect(cx, W / 2 - 86 + i * 36, H - 46 - h / 2, 22, h, 11);
+      cx.fillStyle = st.listening ? '#FF8A7A' : WHITE;
+      cx.fill();
+    }
+    cx.fillStyle = WHITE;
   }
   // Music playing: a small note drifts up in the corner, whatever his eyes do.
   if (st.vibe > 0.3 && n < 0 && !st.thinking) {
