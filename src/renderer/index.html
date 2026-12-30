@@ -62,6 +62,15 @@
         </form>
         <h2>Coming up</h2>
         <ul id="list"></ul>
+        <h2>Countdowns</h2>
+        <ul id="countdowns"></ul>
+        <form id="cdForm" class="inline">
+          <label class="sr" for="cdName">What are you counting down to?</label>
+          <input id="cdName" placeholder="Finals, trip…" maxlength="40" autocomplete="off" required>
+          <label class="sr" for="cdDate">Date</label>
+          <input id="cdDate" type="date" required>
+          <button type="submit">Add</button>
+        </form>
       </div>
 
       <div class="tab" id="tab-focus" role="tabpanel" aria-labelledby="tab-btn-focus" hidden>
@@ -120,6 +129,7 @@
         <label class="switch"><span>Ask for the charger when battery is low</span><input type="checkbox" role="switch" id="sBattery"></label>
         <label class="switch"><span>Answer out loud when I talk</span><input type="checkbox" role="switch" id="sSpeak"></label>
         <label class="switch"><span>Groove when music plays</span><input type="checkbox" role="switch" id="sMusic"></label>
+        <label class="switch"><span>Show next countdown in the menu bar</span><input type="checkbox" role="switch" id="sCountdownBar"></label>
         <label class="switch"><span>Morning briefing</span><input type="checkbox" role="switch" id="sBriefing"></label>
         <label class="switch"><span>Nudge me off distractions while focusing</span><input type="checkbox" role="switch" id="sFocusBuddy"></label>
         <label class="switch"><span>Hide until something is due</span><input type="checkbox" role="switch" id="sAutoHide"></label>

@@ -60,3 +60,17 @@ test('break nudges wait while focusing', () => {
   s.tick();
   assert.strictEqual(s.pending.kind, 'water');
 });
+
+test('countdowns are saved sorted and drop off once their day has passed', () => {
+  const { Scheduler } = require('../src/main/scheduler');
+  const data = { settings: {}, reminders: [] };
+  const s = new Scheduler({ get: (k) => data[k], set: (k, v) => { data[k] = v; } });
+  s.addCountdown({ name: 'Trip', date: '2099-03-01' });
+  s.addCountdown({ name: 'Finals', date: '2099-01-10' });
+  s.addCountdown({ name: 'Old', date: '2001-01-01' });
+  s.addCountdown({ name: '', date: '2099-01-01' });
+  s.addCountdown({ name: 'Bad date', date: 'soon' });
+  assert.deepEqual(s.snapshot().countdowns.map((c) => c.name), ['Finals', 'Trip']);
+  s.removeCountdown(s.snapshot().countdowns[0].id);
+  assert.deepEqual(s.snapshot().countdowns.map((c) => c.name), ['Trip']);
+});

@@ -51,3 +51,18 @@ test('one briefing per calendar day', () => {
   assert.equal(dayKey(at(6)), dayKey(at(23)));
   assert.notEqual(dayKey(at(23)), dayKey(at(1, 0, 5)));
 });
+
+test('countdowns count whole calendar days', () => {
+  const { daysUntil, countdownText } = require('../src/main/buddy');
+  const now = new Date(2026, 11, 5, 23, 30).getTime();
+  assert.equal(daysUntil('2026-12-14', now), 9);
+  assert.equal(countdownText({ name: 'Finals', date: '2026-12-14' }, now), 'Finals in 9 days');
+  assert.equal(countdownText({ name: 'Trip', date: '2026-12-06' }, now), 'Trip is tomorrow');
+  assert.equal(countdownText({ name: 'Demo', date: '2026-12-05' }, now), 'Demo is today');
+});
+
+test('the briefing mentions a countdown within a week', () => {
+  const b = briefing({ feeds: [{ name: 'Canvas' }], countdowns: [{ name: 'Finals', date: '2026-12-08' }] }, at(9));
+  assert.deepEqual(b, { label: 'Good morning', text: 'Finals in 4 days.' });
+  assert.equal(briefing({ countdowns: [{ name: 'Trip', date: '2027-01-20' }] }, at(9)), null);
+});

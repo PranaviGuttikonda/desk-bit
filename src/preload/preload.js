@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('bit', {
   getState: () => ipcRenderer.invoke('state:get'),
   addReminder: (reminder) => ipcRenderer.send('reminder:add', reminder),
   removeReminder: (id) => ipcRenderer.send('reminder:remove', id),
+  addCountdown: (c) => ipcRenderer.send('countdown:add', c),
+  removeCountdown: (id) => ipcRenderer.send('countdown:remove', id),
   done: () => ipcRenderer.send('alert:done'),
   snooze: () => ipcRenderer.send('alert:snooze'),
   toggleFocus: (minutes) => ipcRenderer.send('focus:toggle', minutes),

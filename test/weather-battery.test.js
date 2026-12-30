@@ -57,3 +57,20 @@ test('speaks up once at 15%, once at 5%, and says thanks when plugged in', () =>
   assert.equal(step(40, true), null);
   assert.equal(step(14), 'low');
 });
+
+test('weather questions are answered from the forecast', () => {
+  const { quickAnswer } = require('../src/main/assistant');
+  const { summarize } = require('../src/main/weather');
+  const hours = [
+    { time: 1, temp: 31, rain: 20, code: 3 },
+    { time: 2, temp: 35, rain: 80, code: 73 },
+    { time: 3, temp: 33, rain: 60, code: 73 },
+  ];
+  const weather = { place: { name: 'Boston' }, unit: 'fahrenheit', now: { temp: 33, rain: 80, code: 73 }, today: summarize(hours), tomorrow: summarize([{ time: 4, temp: 40, rain: 10, code: 1 }]) };
+  assert.equal(quickAnswer("What's the weather?", { weather }), "Right now in Boston it's 33° and snowy. Grab a warm jacket and boots! Today: high 35°, low 31°, up to 80% chance of snow.");
+  assert.equal(quickAnswer('Will it snow today?', { weather }), 'Yes, snow is in the forecast today in Boston. Boots and a warm jacket!');
+  assert.equal(quickAnswer('Do I need an umbrella tomorrow?', { weather }), 'No rain expected tomorrow (10% chance at most).');
+  assert.equal(quickAnswer('Weather tomorrow?', { weather }), 'Tomorrow in Boston: mostly partly cloudy, high 40°, low 40°.');
+  assert.match(quickAnswer("What's the weather?", { weather: { place: null } }), /Add your city in Settings/);
+  assert.equal(quickAnswer('Remind me to take an umbrella at 8', { weather }), null);
+});

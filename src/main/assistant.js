@@ -121,7 +121,7 @@ class Assistant extends EventEmitter {
  * Approach: a compact plain-text summary the model reads before each
  * question, capped so it fits the on-device model's small context window.
  */
-function describeSchedule({ reminders = [], upcoming = [], feeds = [], github = {}, focusUntil = 0 }, now = Date.now()) {
+function describeSchedule({ reminders = [], upcoming = [], feeds = [], github = {}, focusUntil = 0, weather = null }, now = Date.now()) {
   const day = (t) => new Date(t).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
   const time = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const lines = [`Now: ${day(now)}, ${time(now)}.`];
@@ -144,6 +144,7 @@ function describeSchedule({ reminders = [], upcoming = [], feeds = [], github = 
 
   if (focusUntil > now) lines.push(`Focusing until ${time(focusUntil)}.`);
   lines.push(github.status === 'on' ? `GitHub: connected as ${github.login}.` : 'GitHub: not connected.');
+  if (weather?.now && weather.place) lines.push(`Weather in ${weather.place.name}: ${weather.now.temp}° now${weather.today ? `, high ${weather.today.high}°, low ${weather.today.low}°` : ''}.`);
   return lines.join('\n');
 }
 
@@ -168,15 +169,35 @@ function toolsFor(question) {
   return tools;
 }
 
+const MUSIC = '(music|song|songs|track|spotify|apple music|playback|playlist|it)';
+
+/**
+ * Given: the user's message.
+ * Approach: a short command to play, pause or skip music. Returns 'play',
+ * 'pause', 'next', 'previous' or null. Questions about music ("what's
+ * playing?") are not commands.
+ */
+function musicAction(question) {
+  const q = question.toLowerCase().replace(/[.!?]+$/, '').trim();
+  if (q.split(/\s+/).length > 8 || /\b(what|which|who)\b/.test(q)) return null;
+  if (new RegExp(`^(please )?(pause|stop|mute)( the| my)? ${MUSIC}( please)?$|^(please )?(pause|stop)( please)?$`).test(q)) return 'pause';
+  if (new RegExp(`^(please )?(resume|unpause|play|continue|start)( the| my| some)? ${MUSIC}( again| please)?$|^(please )?(resume|unpause|play)( please)?$`).test(q)) return 'play';
+  if (new RegExp(`^(please )?(skip|next)( this| the)?( ${MUSIC})?( please)?$|^(play the )?next ${MUSIC}$`).test(q)) return 'next';
+  if (new RegExp(`^(please )?(previous|go back)( one| ${MUSIC})?( please)?$|^(play the )?(previous|last) ${MUSIC}( again)?$`).test(q)) return 'previous';
+  return null;
+}
+
 /**
  * Given: the question and Bit's data.
  * Approach: questions about what's due or what's coming up are answered
  * straight from the data, never by the model, so the answer can't contain
  * made-up assignments. Returns null for anything else.
  */
-function quickAnswer(question, { reminders = [], upcoming = [], feeds = [] }, now = Date.now()) {
+function quickAnswer(question, { reminders = [], upcoming = [], feeds = [], weather = null }, now = Date.now()) {
   const q = question.toLowerCase();
   if (toolsFor(question).length) return null;
+  const sky = weatherAnswer(q, weather);
+  if (sky) return sky;
   const time = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const day = (t) => {
     const d = new Date(t);
@@ -223,6 +244,44 @@ function quickAnswer(question, { reminders = [], upcoming = [], feeds = [] }, no
   return null;
 }
 
+const WEATHER_WORDS = /\b(weather|forecast|rain(ing|y)?|snow(ing|y)?|umbrella|jacket|coat|temperature|degrees|cold|hot|warm|chilly|freezing|sunny|outside)\b/;
+
+/**
+ * Given: a lowercased question and the weather snapshot.
+ * Approach: answer weather questions from the forecast only: rain or snow
+ * questions get the chance, "tomorrow" uses tomorrow's numbers, anything
+ * else gets now plus today's high and low and what to bring.
+ * Returns null when the question isn't about the weather.
+ */
+function weatherAnswer(q, weather) {
+  if (!WEATHER_WORDS.test(q)) return null;
+  if (!weather?.place) return "I don't know where you are yet. Add your city in Settings and I'll check the weather for you.";
+  if (!weather.now && !weather.today) return weather.error ? "I can't reach the weather service right now. Try again in a bit." : 'Still fetching the forecast. Ask me again in a moment!';
+  const where = weather.place.name;
+  const tomorrow = /\btomorrow\b/.test(q);
+  const day = tomorrow ? weather.tomorrow : weather.today;
+  const when = tomorrow ? 'tomorrow' : 'today';
+  if (!day) return `I don't have the forecast for ${when} yet.`;
+
+  if (/\bsnow/.test(q)) {
+    return day.snow ? `Yes, snow is in the forecast ${when} in ${where}. Boots and a warm jacket!` : `No snow expected ${when} in ${where}.`;
+  }
+  if (/\b(rain|umbrella)/.test(q)) {
+    if (day.wet || day.rain >= 50) return `Rain looks likely ${when} (up to ${day.rain}% chance). Take an umbrella!`;
+    if (day.rain >= 25) return `Maybe: up to ${day.rain}% chance of rain ${when}. A small umbrella wouldn't hurt.`;
+    return `No rain expected ${when} (${day.rain}% chance at most).`;
+  }
+
+  const range = `high ${day.high}°, low ${day.low}°`;
+  if (tomorrow) {
+    const extra = day.snow ? ', with snow' : day.wet ? `, with rain (${day.rain}% chance)` : '';
+    return `Tomorrow in ${where}: mostly ${day.sky}, ${range}${extra}.`;
+  }
+  const { advice } = require('./weather');
+  const nowLine = weather.now ? advice(weather.now, weather.unit).text.replace(/^It's/, `Right now in ${where} it's`) : '';
+  return `${nowLine} Today: ${range}${day.rain >= 30 ? `, up to ${day.rain}% chance of ${day.snow ? 'snow' : 'rain'}` : ''}.`.trim();
+}
+
 /** Where the helper lives: inside the built app, or in the repo after npm run build:ai. */
 function helperCandidates(appRoot, resourcesPath) {
   return [
@@ -232,4 +291,4 @@ function helperCandidates(appRoot, resourcesPath) {
   ];
 }
 
-module.exports = { Assistant, describeSchedule, helperCandidates, quickAnswer, toolsFor };
+module.exports = { Assistant, describeSchedule, helperCandidates, musicAction, quickAnswer, toolsFor };

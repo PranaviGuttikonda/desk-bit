@@ -32,8 +32,13 @@ class Weather extends EventEmitter {
 
   snapshot() {
     const place = this.store.get('weatherPlace') || null;
-    const now = hourAt(this.hours, Date.now());
-    return { place, now, unit: this.unit, error: this.error };
+    const t = Date.now();
+    const now = hourAt(this.hours, t);
+    const midnight = new Date(t);
+    midnight.setHours(24, 0, 0, 0);
+    const today = summarize(this.hours.filter((h) => h.time >= t - HOUR && h.time < midnight.getTime()));
+    const tomorrow = summarize(this.hours.filter((h) => h.time >= midnight.getTime() && h.time < midnight.getTime() + 24 * HOUR));
+    return { place, now, today, tomorrow, unit: this.unit, error: this.error };
   }
 
   /** Given: a city as the user typed it. Approach: take Open-Meteo's best match. */
@@ -106,6 +111,32 @@ function hourAt(hours, time) {
   return best && Math.abs(best.time - time) <= 2 * HOUR ? best : null;
 }
 
+/**
+ * Given: forecast hours for a stretch of time.
+ * Approach: high, low, the best chance of rain, and whether any hour has
+ * snow or rain; the sky is the most common one. Null when there are no hours.
+ */
+function summarize(hours) {
+  if (!hours.length) return null;
+  const temps = hours.map((h) => h.temp);
+  const skies = hours.map((h) => sky(h.code));
+  const common = skies.sort((a, b) => skies.filter((x) => x === b).length - skies.filter((x) => x === a).length)[0];
+  return {
+    high: Math.max(...temps),
+    low: Math.min(...temps),
+    rain: Math.max(...hours.map((h) => h.rain)),
+    snow: hours.some((h) => sky(h.code) === 'snowy'),
+    wet: hours.some((h) => ['drizzly', 'rainy', 'showery', 'stormy'].includes(sky(h.code))),
+    sky: common,
+  };
+}
+
+/** A small picture for the menu bar line. */
+function skyIcon(code) {
+  const word = sky(code);
+  return { clear: '☀️', 'partly cloudy': '⛅', cloudy: '☁️', foggy: '🌫️', drizzly: '🌦️', rainy: '🌧️', showery: '🌦️', snowy: '❄️', stormy: '⛈️' }[word] || '☁️';
+}
+
 /** WMO weather codes, as Open-Meteo reports them, in a word. */
 function sky(code) {
   if (code === 0) return 'clear';
@@ -143,4 +174,4 @@ function advice({ temp, rain, code }, unit = 'fahrenheit') {
   return { text, tips: bring.length > 0 };
 }
 
-module.exports = { Weather, advice, parseHours, hourAt, sky };
+module.exports = { Weather, advice, parseHours, hourAt, sky, summarize, skyIcon };

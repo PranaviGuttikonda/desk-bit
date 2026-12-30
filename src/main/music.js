@@ -17,6 +17,58 @@ function run() {
   return JSON.stringify({ playing: false });
 }`;
 
+// Plays, pauses or skips in Spotify or Apple Music. Only an app that is
+// already open is used: the one playing, else the first one open.
+const CONTROL = (action) => `
+function run() {
+  const open = ['Spotify', 'Music'].map((n) => Application(n)).filter((p) => { try { return p.running(); } catch (e) { return false; } });
+  if (!open.length) return JSON.stringify({ ok: false, reason: 'none' });
+  const player = open.find((p) => p.playerState() === 'playing') || open[0];
+  const act = ${JSON.stringify(action)};
+  if (act === 'pause') player.pause();
+  else if (act === 'play') player.play();
+  else if (act === 'next') player.nextTrack();
+  else if (act === 'previous') player.previousTrack();
+  delay(0.3);
+  let track = '';
+  try { track = player.currentTrack().name(); } catch (e) {}
+  return JSON.stringify({ ok: true, app: player.name(), state: player.playerState(), track });
+}`;
+
+/**
+ * Given: 'play', 'pause', 'next' or 'previous'.
+ * Approach: one osascript call. Resolves to { ok, app, state, track } or
+ * { ok: false, reason } where reason is 'none' (no player open),
+ * 'denied' (Automation refused) or 'error'. Never rejects.
+ */
+function controlMusic(action) {
+  return new Promise((resolve) => {
+    if (process.platform !== 'darwin') return resolve({ ok: false, reason: 'error' });
+    execFile('osascript', ['-l', 'JavaScript', '-e', CONTROL(action)], { timeout: 5000 }, (err, stdout, stderr) => {
+      if (err) return resolve({ ok: false, reason: /not allowed|-1743|authoriz/i.test(String(stderr)) ? 'denied' : 'error' });
+      try { resolve(JSON.parse(stdout)); } catch { resolve({ ok: false, reason: 'error' }); }
+    });
+  });
+}
+
+/**
+ * Given: what controlMusic resolved to.
+ * Approach: say what actually happened, so Bit never claims an action
+ * that didn't take place.
+ */
+function musicReply(action, r) {
+  if (!r.ok) {
+    if (r.reason === 'none') return "I don't see Spotify or Music open, so there's nothing for me to control.";
+    if (r.reason === 'denied') return "macOS didn't let me control your music. Allow Bit under System Settings › Privacy & Security › Automation.";
+    return "I tried, but your music app didn't respond.";
+  }
+  const song = r.track ? ` (${r.track})` : '';
+  if (action === 'pause') return r.state === 'playing' ? `I asked ${r.app} to pause, but it's still playing.` : `Paused ${r.app}.`;
+  if (action === 'play') return r.state === 'playing' ? `${r.app} is playing${song}.` : `I asked ${r.app} to play, but it didn't start.`;
+  if (action === 'next') return `Skipped ahead${song}.`;
+  return `Went back${song}.`;
+}
+
 /**
  * Watches whether music is playing on the Mac.
  *
@@ -65,4 +117,4 @@ class MusicWatcher extends EventEmitter {
   }
 }
 
-module.exports = { MusicWatcher };
+module.exports = { MusicWatcher, controlMusic, musicReply };

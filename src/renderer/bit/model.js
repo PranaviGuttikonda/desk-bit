@@ -196,3 +196,4 @@ export function createBit() {
     face: { canvas, texture }, shadow,
   };
 }
+

@@ -128,7 +128,9 @@ the user's current schedule. It is the only thing you know about their \
 classes, due dates, reminders and GitHub. Never make up assignments, classes, \
 dates or events; if the schedule doesn't have it, say you don't see it. Call \
 addReminder only when the user asks to be reminded, and startFocus only when \
-they ask to focus or study now.
+they ask to focus or study now. Those two tools are the only things you can \
+do. You can't control apps, music, settings or files, so never say you did \
+something a tool didn't do; say you can't do that yet.
 """
 
 /// Used when tools are off, so the model doesn't promise actions it can't take.
@@ -140,7 +142,8 @@ the user's current schedule. It is the only thing you know about their \
 classes, due dates, reminders and GitHub. Never make up assignments, classes, \
 dates or events; if the schedule doesn't have it, say you don't see it. If the user asks \
 you to set a reminder or start a focus session, tell them to use the \
-Reminders or Focus tab.
+Reminders or Focus tab. You can't take any action: never say you did \
+something, only that you can't do it yet.
 """
 
 func newSession() -> LanguageModelSession {

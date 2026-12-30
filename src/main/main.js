@@ -4,12 +4,12 @@ const fs = require('fs');
 const { Store } = require('./store');
 const { Scheduler } = require('./scheduler');
 const { Connections } = require('./connections');
-const { distraction, nudgeText, briefing, dayKey } = require('./buddy');
-const { MusicWatcher } = require('./music');
+const { distraction, nudgeText, briefing, dayKey, countdownText, daysUntil } = require('./buddy');
+const { MusicWatcher, controlMusic, musicReply } = require('./music');
 const { isWatching, readAssertions, readBrowserTab } = require('./video');
-const { Weather } = require('./weather');
+const { Weather, skyIcon, sky } = require('./weather');
 const { BatteryWatcher } = require('./battery');
-const { Assistant, describeSchedule, helperCandidates, quickAnswer } = require('./assistant');
+const { Assistant, describeSchedule, helperCandidates, musicAction, quickAnswer } = require('./assistant');
 const { FullscreenWatcher, SETTINGS_URL } = require('./fullscreen');
 
 const PET = { width: 200, height: 250 };
@@ -656,8 +656,14 @@ function formatWhen(ms) {
 
 function updateTray() {
   if (!tray) return;
-  const { reminders, focusUntil } = scheduler.snapshot();
+  const { reminders, focusUntil, countdowns } = scheduler.snapshot();
+  const w = weather?.snapshot();
   const next = reminders[0];
+  // The nearest countdown sits next to the icon, e.g. "Finals 9d".
+  const first = countdowns[0];
+  const days = first ? daysUntil(first.date) : null;
+  const short = days === 0 ? 'today' : days === 1 ? 'tmrw' : `${days}d`;
+  tray.setTitle(first && setting('countdownInBar', true) ? ` ${first.name.slice(0, 16)} ${short}` : '');
   const soon = connections.snapshot().upcoming.find((i) => i.start > Date.now() && !i.allDay);
   const focusing = focusUntil > Date.now();
   const visible = Boolean(shown() && !leaving);
@@ -665,7 +671,9 @@ function updateTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: next ? `Next: ${next.text.slice(0, 40)} (${formatWhen(next.snooze || next.at)})` : 'No reminders yet', enabled: false },
     ...(soon ? [{ label: `${soon.kind === 'due' ? 'Due' : 'Up next'}: ${soon.title.slice(0, 40)} (${formatWhen(soon.start)})`, enabled: false }] : []),
+    ...(w?.now && w.place ? [{ label: `${skyIcon(w.now.code)} ${w.now.temp}° ${sky(w.now.code)} · ${w.place.name}`, enabled: false }] : []),
     ...(music.state.playing ? [{ label: `♪ ${music.state.track} · ${music.state.artist}`.slice(0, 60), enabled: false }] : []),
+    ...countdowns.slice(0, 3).map((c) => ({ label: `⏳ ${countdownText(c)}`, enabled: false })),
     { type: 'separator' },
     { label: 'Ask Bit…', accelerator: SUMMON_KEY, click: () => summon() },
     { label: 'Talk to Bit', accelerator: TALK_KEY, click: () => talk() },
@@ -690,11 +698,13 @@ function registerIpc() {
     if (text && Number.isFinite(at)) scheduler.addReminder({ text, at, repeat });
   });
   ipcMain.on('reminder:remove', (_e, id) => scheduler.removeReminder(String(id)));
+  ipcMain.on('countdown:add', (_e, c = {}) => scheduler.addCountdown(c));
+  ipcMain.on('countdown:remove', (_e, id) => scheduler.removeCountdown(String(id)));
   ipcMain.on('alert:done', () => scheduler.done());
   ipcMain.on('alert:snooze', () => scheduler.snooze());
   ipcMain.on('focus:toggle', (_e, minutes) => scheduler.toggleFocus(Number(minutes) || 25));
   ipcMain.on('settings:set', (_e, { key, value }) => {
-    if (['water', 'stretch', 'headphones', 'autoHide', 'perch', 'peek', 'classes', 'canvas', 'briefing', 'focusBuddy', 'music', 'speakAnswers', 'weather', 'battery'].includes(key)) {
+    if (['water', 'stretch', 'headphones', 'autoHide', 'perch', 'peek', 'classes', 'canvas', 'briefing', 'focusBuddy', 'music', 'speakAnswers', 'weather', 'battery', 'countdownInBar'].includes(key)) {
       scheduler.setSetting(key, Boolean(value));
       if (key === 'perch' || key === 'peek') { syncVisibility(); relocate(); }
     }
@@ -703,9 +713,15 @@ function registerIpc() {
   ipcMain.on('feed:remove', (_e, id) => connections.removeFeed(String(id)));
   ipcMain.on('feed:sync', () => connections.syncFeeds());
   ipcMain.on('github:token', (_e, token) => connections.setGithubToken(String(token || '')));
-  ipcMain.handle('ai:ask', (_e, text) => {
+  ipcMain.handle('ai:ask', async (_e, text) => {
     const question = String(text || '').trim().slice(0, 500);
     if (!question) return null;
+    const action = musicAction(question);
+    if (action) {
+      const reply = musicReply(action, await controlMusic(action));
+      setTimeout(() => music.check(), 500);
+      return { id: `m${Date.now()}`, text: reply };
+    }
     const known = quickAnswer(question, fullState());
     if (known) return { id: `q${Date.now()}`, text: known };
     return { id: assistant.ask(question, describeSchedule(fullState())) };
@@ -775,6 +791,8 @@ app.whenReady().then(() => {
   registerIpc();
   createWindow();
   tray = new Tray(trayIcon());
+  // Countdowns tick over at midnight; refresh the menu bar now and then.
+  setInterval(updateTray, 10 * 60 * 1000);
   updateTray();
   setInterval(updateTray, 60 * 1000);
   trackCursor();
@@ -828,7 +846,7 @@ app.whenReady().then(() => {
 
   // Weather in °F in the US, °C elsewhere.
   weather = new Weather(store, app.getLocaleCountryCode() === 'US' ? 'fahrenheit' : 'celsius', (url, opts) => require('electron').net.fetch(url, opts));
-  weather.on('change', () => send('state', fullState()));
+  weather.on('change', () => { send('state', fullState()); updateTray(); });
   weather.start();
   setInterval(checkWeatherNudge, 60000);
 

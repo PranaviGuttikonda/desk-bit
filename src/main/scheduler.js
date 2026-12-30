@@ -54,7 +54,29 @@ class Scheduler extends EventEmitter {
       settings: this.store.get('settings'),
       focusUntil: this.focusUntil,
       pending: this.pending,
+      countdowns: this.countdowns(),
     };
+  }
+
+  /** Countdowns, soonest first, dropping any whose day has passed. */
+  countdowns(now = Date.now()) {
+    const today = new Date(now);
+    const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    return (this.store.get('countdowns') || []).filter((c) => c.date >= key).sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  /** Given: { name, date: 'YYYY-MM-DD' }. Approach: keep it short and only real dates. */
+  addCountdown({ name, date }) {
+    const label = String(name || '').trim().slice(0, 40);
+    if (!label || !/^\d{4}-\d{2}-\d{2}$/.test(String(date))) return;
+    const list = this.store.get('countdowns') || [];
+    this.store.set('countdowns', [...list, { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: label, date: String(date) }]);
+    this.emit('change');
+  }
+
+  removeCountdown(id) {
+    this.store.set('countdowns', (this.store.get('countdowns') || []).filter((c) => c.id !== id));
+    this.emit('change');
   }
 
   tick() {

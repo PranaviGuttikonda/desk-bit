@@ -102,3 +102,28 @@ test("what's next lists today's classes and reminders", () => {
   assert.equal(quickAnswer("What's next?", state, now), 'Next up: CS 5200, today at 11:45 AM, Snell 108.');
   assert.equal(quickAnswer('What do I have today?', state, now), "Here's what you have for the rest of today:\n• CS 5200, today at 11:45 AM, Snell 108\n• Call home, today at 8:00 PM");
 });
+
+test('music commands are recognized, questions are not', () => {
+  const { musicAction } = require('../src/main/assistant');
+  const cases = {
+    'pause music': 'pause', 'Pause the music.': 'pause', 'stop': 'pause', 'pause spotify please': 'pause', 'pause it': 'pause',
+    'resume music': 'play', 'play': 'play', 'play some music': 'play', 'unpause': 'play', 'continue the song': 'play',
+    'skip': 'next', 'next song': 'next', 'skip this track': 'next', 'play the next song': 'next',
+    'previous song': 'previous', 'go back': 'previous', 'play the last song again': 'previous',
+  };
+  for (const [q, want] of Object.entries(cases)) assert.strictEqual(musicAction(q), want, q);
+  for (const q of ["what's playing?", 'what song is this', 'stop reminding me about lab 7', 'when is my next class',
+    'can you play a game with me sometime later today', 'start a focus session']) {
+    assert.strictEqual(musicAction(q), null, q);
+  }
+});
+
+test('music replies say what really happened', () => {
+  const { musicReply } = require('../src/main/music');
+  assert.match(musicReply('pause', { ok: true, app: 'Spotify', state: 'paused' }), /^Paused Spotify/);
+  assert.match(musicReply('pause', { ok: true, app: 'Spotify', state: 'playing' }), /still playing/);
+  assert.match(musicReply('play', { ok: true, app: 'Music', state: 'playing', track: 'cloud 11' }), /Music is playing \(cloud 11\)/);
+  assert.match(musicReply('play', { ok: true, app: 'Spotify', state: 'paused' }), /didn't start/);
+  assert.match(musicReply('play', { ok: false, reason: 'none' }), /don't see Spotify or Music open/);
+  assert.match(musicReply('next', { ok: false, reason: 'denied' }), /Automation/);
+});

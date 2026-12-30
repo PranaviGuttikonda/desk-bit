@@ -130,6 +130,7 @@ function applyState(s) {
   $('sPeek').checked = s.settings.peek !== false;
   $('sBriefing').checked = s.settings.briefing !== false;
   $('sMusic').checked = s.settings.music !== false;
+  $('sCountdownBar').checked = s.settings.countdownInBar !== false;
   $('sSpeak').checked = s.settings.speakAnswers !== false;
   $('sWeather').checked = s.settings.weather !== false;
   $('sBattery').checked = s.settings.battery !== false;
@@ -163,6 +164,7 @@ function applyState(s) {
     $('bubbleSnooze').hidden = s.pending.kind === 'focusdone';
   }
   renderList();
+  renderCountdowns();
   renderConnect();
   renderAiStatus();
 }
@@ -436,6 +438,53 @@ $('cityForm').addEventListener('submit', (e) => {
 });
 $('sBriefing').addEventListener('change', (e) => api.setSetting('briefing', e.target.checked));
 $('sFocusBuddy').addEventListener('change', (e) => api.setSetting('focusBuddy', e.target.checked));
+
+/* ---------- countdowns ---------- */
+
+/** Whole days from today to a YYYY-MM-DD date, in local time. */
+function daysUntil(date) {
+  const [y, m, d] = date.split('-').map(Number);
+  const today = new Date();
+  return Math.round((new Date(y, m - 1, d) - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
+}
+
+/** Given: the saved countdowns. Approach: name and date on the left, a big day count on the right. */
+function renderCountdowns() {
+  const ul = $('countdowns');
+  ul.replaceChildren();
+  for (const c of state.countdowns || []) {
+    const li = document.createElement('li');
+    const info = document.createElement('span');
+    info.className = 'info';
+    const text = document.createElement('span');
+    text.className = 'text';
+    text.textContent = c.name;
+    const when = document.createElement('span');
+    when.className = 'when';
+    const [y, m, d] = c.date.split('-').map(Number);
+    when.textContent = new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    info.append(text, when);
+    const days = daysUntil(c.date);
+    const count = document.createElement('span');
+    count.className = 'days';
+    count.innerHTML = days <= 0 ? 'Today' : `${days}<small>${days === 1 ? 'day' : 'days'}</small>`;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', `Remove ${c.name}`);
+    remove.addEventListener('click', () => api.removeCountdown(c.id));
+    li.append(info, count, remove);
+    ul.append(li);
+  }
+}
+
+$('cdForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  api.addCountdown({ name: $('cdName').value, date: $('cdDate').value });
+  $('cdName').value = '';
+  $('cdDate').value = '';
+});
+$('sCountdownBar').addEventListener('change', (e) => api.setSetting('countdownInBar', e.target.checked));
 
 /* ---------- focus buddy ---------- */
 

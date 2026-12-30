@@ -181,6 +181,11 @@ li.empty { justify-content: center; padding: 14px; color: var(--muted); backgrou
 }
 body.peek .toast, body.open .toast { display: none; }
 
+/* Countdowns */
+#cdForm input[type="date"] { flex: 0 0 120px; }
+li .days { flex: none; align-self: center; font-size: 18px; font-weight: 700; color: var(--accent); text-align: right; line-height: 1; }
+li .days small { display: block; font-size: 10px; font-weight: 600; color: var(--muted); }
+
 /* Ask tab */
 .tabs button.gear { flex: 0 0 auto; display: grid; place-items: center; padding: 0 7px; }
 .chat-log { display: flex; flex-direction: column; gap: 6px; }
