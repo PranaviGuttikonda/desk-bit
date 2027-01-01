@@ -2,6 +2,8 @@
 
 A tiny 3D robot that lives on your Mac desktop. Bit floats in the corner of your screen, follows your cursor with its eyes, and speaks up when something needs your attention: reminders you set, classes about to start, Canvas due dates, GitHub reviews and CI, water and stretch breaks, and the end of a focus session.
 
+<img src="docs/bit-demo.gif" alt="Bit looking around, winking, hopping, making heart eyes and humming along" width="720">
+
 <img src="docs/screenshot.png" alt="Bit with his usual eyes, happy, in love, and winking" width="720">
 
 ## Features
