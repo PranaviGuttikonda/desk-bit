@@ -29,7 +29,13 @@ function run() {
   else if (act === 'play') player.play();
   else if (act === 'next') player.nextTrack();
   else if (act === 'previous') player.previousTrack();
-  delay(0.3);
+  // Spotify reports the new state a moment after it changes, so wait for it
+  // (up to 2 seconds) before saying what happened.
+  const want = act === 'pause' ? 'paused' : act === 'play' ? 'playing' : null;
+  for (let i = 0; i < 10; i++) {
+    delay(0.2);
+    if (!want || player.playerState() === want) break;
+  }
   let track = '';
   try { track = player.currentTrack().name(); } catch (e) {}
   return JSON.stringify({ ok: true, app: player.name(), state: player.playerState(), track });

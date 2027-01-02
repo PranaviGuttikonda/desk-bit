@@ -48,6 +48,7 @@ class Assistant extends EventEmitter {
       else this.setStatus({ state: 'unavailable', reason: 'The AI helper keeps stopping.' });
     });
     this.send({ id: 'status', type: 'status' });
+    this.send({ type: 'hotkey', on: true });
   }
 
   stop() {
@@ -77,6 +78,11 @@ class Assistant extends EventEmitter {
       case 'done': this.emit('reply', { id: msg.id, text: msg.text, done: true }); break;
       case 'error': this.emit('error', { id: msg.id, message: msg.message }); break;
       case 'action': this.emit('action', msg); break;
+      case 'hotkey': this.emit('hotkey'); break;
+      case 'hotkeyStatus':
+        this.hotkeyOk = Boolean(msg.ok);
+        this.emit('hotkeyStatus', this.hotkeyOk);
+        break;
       case 'listening':
       case 'level':
       case 'heard':

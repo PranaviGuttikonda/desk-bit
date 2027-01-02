@@ -60,7 +60,8 @@ let peekTimer = null;
 // up with the Ask tab open, even over a full-screen app, until the panel closes.
 let summoned = false;
 const SUMMON_KEY = 'Alt+Shift+B';
-const TALK_KEY = 'Alt+Shift+Space';
+const TALK_KEY = 'Alt+Shift+Space';  // backup for the double tap of right Option
+const INPUT_MONITORING_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent';
 let listening = false;
 let speaker = null;
 const NUDGE_EVERY = 2 * 60 * 1000;
@@ -676,7 +677,8 @@ function updateTray() {
     ...countdowns.slice(0, 3).map((c) => ({ label: `⏳ ${countdownText(c)}`, enabled: false })),
     { type: 'separator' },
     { label: 'Ask Bit…', accelerator: SUMMON_KEY, click: () => summon() },
-    { label: 'Talk to Bit', accelerator: TALK_KEY, click: () => talk() },
+    { label: 'Talk to Bit (double-tap right ⌥)', accelerator: TALK_KEY, click: () => talk() },
+    ...(assistant?.hotkeyOk === false ? [{ label: 'Turn on the double-tap shortcut…', click: () => shell.openExternal(INPUT_MONITORING_URL) }] : []),
     { label: 'Add reminder…', click: () => { hiddenByUser = false; appear({ focus: true }); send('open-panel', 'remind'); } },
     { label: focusing ? 'Stop focus' : 'Start 25-min focus', click: () => scheduler.toggleFocus() },
     { type: 'separator' },
@@ -802,6 +804,9 @@ app.whenReady().then(() => {
   assistant = new Assistant(helperCandidates(path.join(__dirname, '..', '..'), app.isPackaged ? process.resourcesPath : null));
   assistant.on('status', () => send('state', fullState()));
   assistant.on('reply', (reply) => send('ai', reply));
+  // Double tap of right Option (watched by the Swift helper) talks to Bit.
+  assistant.on('hotkey', () => talk());
+  assistant.on('hotkeyStatus', () => updateTray());
   assistant.on('voice', (msg) => {
     if (msg.type === 'listenError' || (msg.type === 'heard' && msg.final)) listening = false;
     send('voice', msg);

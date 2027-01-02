@@ -13,7 +13,7 @@ A tiny 3D robot that lives on your Mac desktop. Bit floats in the corner of your
 - **A personality of its own.** While you work, Bit looks around, winks, squints happily, tilts its head, bounces, stretches and hums along in its headphones. It gets curious when your cursor comes close, makes heart eyes when you hover over it, and goes dizzy if you shake the mouse. Leave the mouse alone and it gets drowsy, yawns and falls asleep (sooner at night); move it and Bit wakes with a start.
 - **Reminders.** One-time, daily or weekday reminders. When one is due, Bit's ears twitch while a message "loads" on its screen, it leans in, taps its screen, and shows a speech bubble with Done and Snooze. You also get a macOS notification.
 - **Call him anytime.** Press **Option + Shift + B** (or click him while he peeks) and Bit climbs all the way up with the Ask tab open, even over a full-screen video or slides. Close the panel and he goes back to peeking.
-- **Talk to him.** Press **Option + Shift + Space** (or the mic button in the Ask tab) and just say it. Bit shows what he hears as you talk, stops listening when you pause, and reads the answer out loud with your Mac's voice. Speech recognition runs on your Mac whenever your language supports it.
+- **Talk to him.** Double-tap the **right Option** key (or press **Option + Shift + Space**, or the mic button in the Ask tab) and just say it. Bit shows what he hears as you talk, stops listening when you pause, and reads the answer out loud with your Mac's voice. Speech recognition runs on your Mac whenever your language supports it.
 - **Ask him things.** Bit has a chat in his panel that runs on Apple's on-device model, so it is free, private and works offline. Ask "what's due this week?" or "what's next today?" and he answers from your reminders, calendars and GitHub. Say "remind me to submit Lab 7 tomorrow at 9" or "help me focus for 25 minutes" and he does it. His screen shows thinking dots while he works on an answer.
 - **Classes and due dates.** Add a calendar link from Canvas, Google Calendar, Outlook or iCloud and Bit gives you a heads-up 10 minutes before each class or event, and reminds you about assignments the evening before and 2 hours before they are due. Everything coming up shows in one list in the panel.
 - **GitHub.** Connect a token and Bit tells you about review requests, mentions, assignments and CI results, with an Open button that takes you to the pull request.
@@ -36,7 +36,8 @@ A tiny 3D robot that lives on your Mac desktop. Bit floats in the corner of your
 | Keys | What it does |
 | --- | --- |
 | Option + Shift + B | Bring Bit up with the Ask tab open, even over a full-screen app |
-| Option + Shift + Space | Talk to Bit; press again to stop listening early |
+| Double-tap right Option | Talk to Bit; double-tap again to stop listening early |
+| Option + Shift + Space | The same, as a backup |
 
 ## Getting started
 
@@ -59,8 +60,9 @@ macOS asks for each of these the first time Bit needs it. They apply to the app 
 | --- | --- |
 | Accessibility | See which app is in front and whether it is in full screen |
 | Automation: System Events, Google Chrome or Safari | Read the front browser tab, to tell a video site apart from other full-screen pages |
-| Automation: Spotify or Music | See whether music is playing, to groove along |
+| Automation: Spotify or Music | See whether music is playing, and play, pause or skip when you ask |
 | Microphone and Speech Recognition | Talk to Bit |
+| Input Monitoring | Notice a double tap of the right Option key. Bit only watches modifier keys and whether any other key was pressed, never what you type |
 
 Accessibility is under **System Settings > Privacy & Security > Accessibility**; the menu bar icon links straight there.
 

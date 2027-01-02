@@ -9,6 +9,7 @@ import FoundationModels
  *   {"id":"2","type":"ask","text":"What's due this week?","context":"Now: ..."}
  *   {"type":"reset"}
  *   {"type":"listen"} / {"type":"stopListening"}   see Listener.swift
+ *   {"type":"hotkey","on":true}                     see Hotkey.swift
  * Approach: keep one LanguageModelSession so follow-up questions have the
  * conversation, stream each answer back as JSON lines on stdout, and let the
  * model call two tools (add a reminder, start a focus session). Tools only
@@ -273,6 +274,8 @@ for try await line in FileHandle.standardInput.bytes.lines {
         } else {
             emit(["id": id, "type": "status", "available": true])
         }
+    case "hotkey":
+        if request["on"] as? Bool == true { hotkey.start() }
     case "listen":
         listener.start()
     case "stopListening":
